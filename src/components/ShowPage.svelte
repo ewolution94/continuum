@@ -14,7 +14,6 @@
   import { img, get } from '../lib/api.ts';
   import { say, oops } from '../lib/toast.ts';
   import { ui, openShow, RM } from '../lib/ui.svelte.ts';
-  import { tilt } from '../../vendor/ewo/elements/card-tilt.js';
   import { dayBefore, episodes, key, upTo } from '../../shared/progress.mjs';
   import Poster from './Poster.svelte';
   import Logos from './Logos.svelte';
@@ -85,11 +84,9 @@
       scroller.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
       scroller.querySelector('.body')?.animate([{ opacity: 0, transform: 'translateY(34px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: 180, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
     }
-    const tilted = tilt(heroIn, { max: 7 });
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !menu && !hold && back('/');
     addEventListener('keydown', onKey);
     return () => {
-      tilted.destroy();
       removeEventListener('keydown', onKey);
     };
   });
@@ -342,7 +339,6 @@
   <div class="hero" bind:this={heroEl}>
     <div class="hero-in" bind:this={heroIn}>
       {#if show}<Poster {show} size="w780" eager />{/if}
-      <i class="glare"></i>
     </div>
     {#if credits}
       <div class="credov">
