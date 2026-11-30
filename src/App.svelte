@@ -1,10 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { route, nav, tabOf, showOf, type Tab } from './lib/router.svelte.ts';
-  import { lib } from './lib/library.svelte.ts';
+  import { route, nav, go, tabOf, showOf, type Tab } from './lib/router.svelte.ts';
+  import { lib, libraryShows, type Provider } from './lib/library.svelte.ts';
+  import { get } from './lib/api.ts';
+  import { deckOrder } from './lib/shows.ts';
   import { t, locale } from './lib/i18n.svelte.ts';
   import { I } from './lib/icons.ts';
-  import { ui } from './lib/ui.svelte.ts';
+  import { ui, typing } from './lib/ui.svelte.ts';
   import { lockScroll } from '../vendor/ewo/elements/scroll-lock.js';
   import Home from './components/Home.svelte';
   import Library from './components/Library.svelte';
@@ -14,6 +16,7 @@
   import Join from './components/Join.svelte';
   import Owner from './components/Owner.svelte';
   import Privacy from './components/Privacy.svelte';
+  import Logos from './components/Logos.svelte';
 
   const tab = $derived(tabOf(route.path));
   const showId = $derived(showOf(route.path));
@@ -44,6 +47,23 @@
     return lockScroll();
   });
 
+  // On a wide screen the tab bar stands up as a rail: the mark, the sections with their counts, her
+  // services, and her name at the foot.
+  const counts = $derived<Partial<Record<Tab, number>>>(ui.wide ? { home: deckOrder().length, library: libraryShows().length } : {});
+  let providers = $state<Provider[]>([]);
+  $effect(() => {
+    if (!ui.wide || !lib.settings.services.length || providers.length) return;
+    get<{ providers: Provider[] }>('/api/providers').then((r) => (providers = r.providers)).catch(() => undefined);
+  });
+  const services = $derived(providers.filter((p) => lib.settings.services.includes(p.id)));
+
+  // `/` jumps to Search from anywhere.
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== '/' || typing(e) || page) return;
+    e.preventDefault();
+    go('/search');
+  }
+
   const TABS: [Tab, string, string, keyof typeof I][] = [
     ['home', '/', 'tab.home', 'stack'],
     ['library', '/library', 'tab.library', 'grid'],
@@ -52,6 +72,7 @@
   ];
 </script>
 
+<svelte:window onkeydown={onKey} />
 <div class="amb" style:--a1={ui.glow.a1} style:--a2={ui.glow.a2}></div>
 
 {#if page === 'join' && invite}
@@ -70,12 +91,18 @@
     <div hidden={current !== 'me'}><Me active={current === 'me'} /></div>
   </main>
   <nav class="tabs" aria-label={t('nav.sections')}>
+    {#if ui.wide}<div class="brand"><img src="/icon.svg" alt="" width="30" height="30" /><b>Seriatim</b></div>{/if}
     {#each TABS as [id, href, label, icon] (id)}
-      <a {href} onclick={nav} aria-current={current === id && showId === null ? 'page' : undefined}>
+      <a {href} onclick={nav} aria-current={current === id && (showId === null || ui.wide) ? 'page' : undefined}>
         {@html I[icon]}<span>{t(label as never)}</span>
+        {#if counts[id]}<em>{counts[id]}</em>{/if}
         {#if id === 'me' && !lib.me && Object.keys(lib.entries).length > 2}<i class="dot" aria-hidden="true"></i>{/if}
       </a>
     {/each}
+    {#if ui.wide}
+      {#if services.length}<div class="rsvc"><small>{t('nav.services')}</small><div><Logos providers={services} max={8} /></div></div>{/if}
+      {#if lib.me}<a class="racc" href="/me" onclick={nav}><span class="av" aria-hidden="true">{lib.me.name.slice(0, 1).toUpperCase()}</span><span>{lib.me.name}</span></a>{/if}
+    {/if}
   </nav>
   {#if showId !== null}
     {#key showId}<ShowPage id={showId} />{/key}

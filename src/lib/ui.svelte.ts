@@ -4,10 +4,23 @@
 import { go } from './router.svelte.ts';
 import type { Glow } from './colour.ts';
 
-export const ui = $state<{ glow: Glow; from: HTMLElement | null }>({
+// From 960 px (an iPad on its side and up) the rail stands at the left and the screens spread out;
+// below that, the phone's layout and tab bar. The same breakpoint as `--rail` in app.css.
+const WIDE = matchMedia('(min-width: 960px)');
+
+export const ui = $state<{ glow: Glow; from: HTMLElement | null; wide: boolean }>({
   glow: { a1: '#333338', a2: '#111114' },
   from: null,
+  wide: WIDE.matches,
 });
+WIDE.addEventListener('change', (e) => (ui.wide = e.matches));
+
+/** Not while she types: a key that belongs to a field, or one with a modifier. */
+export function typing(e: KeyboardEvent) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return true;
+  const el = (e.composedPath()[0] ?? e.target) as Element | null;
+  return !!el?.closest?.('input, textarea, select, [contenteditable], ewo-field, ewo-segmented, ewo-sheet[open]');
+}
 
 export const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 

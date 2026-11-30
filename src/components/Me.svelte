@@ -11,7 +11,7 @@
   import { say, oops } from '../lib/toast.ts';
   import { I, slot } from '../lib/icons.ts';
   import { nav } from '../lib/router.svelte.ts';
-  import { openShow } from '../lib/ui.svelte.ts';
+  import { openShow, ui } from '../lib/ui.svelte.ts';
   import Logos from './Logos.svelte';
   import Poster from './Poster.svelte';
 
@@ -158,6 +158,7 @@
     </div>
   </header>
 
+  <div class="me2" class:one={!!lib.me && !recovery && !s?.episodes}><div class="me-a">
   {#if !lib.me}
     <div class="panel">
       <h2>{t('me.guest')}</h2>
@@ -221,6 +222,7 @@
     {/if}
   {/if}
 
+  </div><div class="me-b">
   <h2 class="h4">{t('me.settings')}</h2>
   <div class="panel">
     <h2>{t('me.services')}</h2>
@@ -244,9 +246,9 @@
       </ewo-segmented>
     </div>
     {#each [['summaries', 'me.summaries'], ['stills', 'me.stills'], ['specials', 'me.specials'], ['ratings', 'me.ratings'], ['similar', 'me.similar']] as [k, label] (k)}
-      <ewo-switch checked={lib.settings[k as 'summaries']} onchange={(e) => lib.setSettings({ [k]: e.detail.checked })}>{t(label as never)}</ewo-switch>
+      <ewo-switch row={ui.wide || undefined} checked={lib.settings[k as 'summaries']} onchange={(e) => lib.setSettings({ [k]: e.detail.checked })}>{t(label as never)}</ewo-switch>
     {/each}
-    <ewo-switch checked={!!lib.me && push === 'on' && lib.settings.push} disabled={!lib.me || !lib.vapid || push === 'unsupported' || push === 'blocked'} onchange={(e) => togglePush(e.detail.checked)}>
+    <ewo-switch row={ui.wide || undefined} checked={!!lib.me && push === 'on' && lib.settings.push} disabled={!lib.me || !lib.vapid || push === 'unsupported' || push === 'blocked'} onchange={(e) => togglePush(e.detail.checked)}>
       {t('me.push')}
       <span slot="hint">{!lib.me ? t('me.push.needs') : push === 'blocked' ? t('me.push.blocked') : push === 'unsupported' ? t('me.push.unsupported') : t('me.push.hint')}</span>
     </ewo-switch>
@@ -329,6 +331,8 @@
       {/if}
     </div>
   {/if}
+
+  </div></div>
 
   <Credits />
   <div class="links"><a href="/privacy" onclick={nav}>{t('me.privacy')}</a><span>{locale() === 'de' ? 'Sprache' : 'Language'}: {locale().toUpperCase()}</span></div>

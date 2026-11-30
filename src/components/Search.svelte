@@ -8,7 +8,7 @@
   import { addShow } from '../lib/shows.ts';
   import { I } from '../lib/icons.ts';
   import { say, oops } from '../lib/toast.ts';
-  import { openShow, flyToLibrary, RM } from '../lib/ui.svelte.ts';
+  import { openShow, flyToLibrary, RM, ui } from '../lib/ui.svelte.ts';
   import Poster from './Poster.svelte';
   import Logos from './Logos.svelte';
   import IndexList from './IndexList.svelte';
@@ -139,7 +139,7 @@
         {#if !lib.live}<p class="note" style="margin-bottom:12px">{t('home.demo')}</p>{/if}
       {/if}
       {#if lib.settings.view === 'index'}
-        <IndexList items={[...mineFirst, ...rest]} query={q} onadd={add} />
+        <IndexList items={[...mineFirst, ...rest]} query={q} onadd={add} cols={ui.wide} />
       {:else}
         {#if mineFirst.length}
           <h2 class="group">{t('search.mine')}</h2>

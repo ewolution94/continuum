@@ -14,11 +14,14 @@
     query = '',
     sub,
     onadd,
+    cols = false,
   }: {
     items: Card[];
     query?: string;
     sub?: (id: number) => string;
     onadd?: (id: number, from: Element | null) => void;
+    /** Two columns, on a wide screen (without the letter rail). */
+    cols?: boolean;
   } = $props();
 
   const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('');
@@ -67,7 +70,7 @@
   }
 </script>
 
-<div class="idx" bind:this={box}>
+<div class="idx" class:cols bind:this={box}>
   {#each groups as g (g.letter)}
     <h3 class="L" data-l={g.letter}>{g.letter}</h3>
     {#each g.items as c (c.id)}
@@ -90,7 +93,7 @@
     {/each}
   {/each}
 </div>
-{#if sorted.length > 12}
+{#if sorted.length > 12 && !cols}
   <div class="rail" aria-hidden="true" onpointerdown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); pick(e); }} onpointermove={(e) => (e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId) && pick(e)} onpointerup={() => (bubble = null)} onpointercancel={() => (bubble = null)}>
     {#each LETTERS as l (l)}<span class:off={!have.has(l)}>{l}</span>{/each}
   </div>

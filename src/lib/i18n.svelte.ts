@@ -107,6 +107,18 @@ export function fmtWhen(day: string, today: string) {
   return fmtDay(day);
 }
 
+/** The agenda's day: "Fri" over "4 Dec" this week, "11 Dec" over "Fri" further out. */
+export function fmtAgenda(day: string, today: string): [string, string] {
+  const d = dayOf(day);
+  const diff = Math.round((d.getTime() - dayOf(today).getTime()) / 864e5);
+  const loc = locale() === 'de' ? 'de-DE' : 'en-GB';
+  const wd = d.toLocaleDateString(loc, { weekday: 'short' });
+  const dm = d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
+  if (diff === 0) return [t('when.today'), dm];
+  if (diff === 1) return [t('when.tomorrow'), dm];
+  return diff < 7 ? [wd, dm] : [dm, wd];
+}
+
 /** Minutes as "2 h 10 min". */
 export function hm(min: number) {
   const h = Math.floor(min / 60);

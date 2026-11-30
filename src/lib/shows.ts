@@ -87,7 +87,8 @@ export function minutesSeen(id: number) {
 
 /**
  * Up next, in order: the shows she's watching, the most recently watched first, a show with an
- * episode newer than her last tick at the front of it, the ones she sent back at the end.
+ * episode newer than her last tick at the front of it, the ones she sent back at the end. One she
+ * brought to the front (from the queue beside the deck on a wide screen) goes first.
  */
 export function deckOrder(): number[] {
   const watching = libraryShows()
@@ -100,7 +101,10 @@ export function deckOrder(): number[] {
     .sort((a, b) => b.at - a.at)
     .map((x) => x.id);
   const back = lib.later.filter((id) => watching.includes(id));
-  return [...watching.filter((id) => !back.includes(id)), ...back];
+  const out = [...watching.filter((id) => !back.includes(id)), ...back];
+  const i = lib.front === null ? -1 : out.indexOf(lib.front);
+  if (i > 0) out.unshift(...out.splice(i, 1));
+  return out;
 }
 
 /** The next few episodes to come out of her shows, soonest first. */

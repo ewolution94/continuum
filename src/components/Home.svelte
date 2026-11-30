@@ -5,7 +5,7 @@
   import { tick as settle } from 'svelte';
   import { fade } from 'svelte/transition';
   import { lib } from '../lib/library.svelte.ts';
-  import { code, fmtWhen, hm, t } from '../lib/i18n.svelte.ts';
+  import { code, fmtAgenda, fmtWhen, hm, t } from '../lib/i18n.svelte.ts';
   import { comingUp, deckOrder, minutesLeft } from '../lib/shows.ts';
   import { artOf } from '../lib/poster.ts';
   import { FONTS } from '../lib/poster.ts';
@@ -13,7 +13,7 @@
   import { I, slot } from '../lib/icons.ts';
   import { go } from '../lib/router.svelte.ts';
   import { say } from '../lib/toast.ts';
-  import { ui, openShow, RM, wait, clamp } from '../lib/ui.svelte.ts';
+  import { ui, openShow, RM, wait, clamp, typing } from '../lib/ui.svelte.ts';
   import { episodes, key, today } from '../../shared/progress.mjs';
   import Poster from './Poster.svelte';
   import Logos from './Logos.svelte';
@@ -35,6 +35,17 @@
   const total = $derived(order.length);
   const catchUp = $derived(order.reduce((m, id) => m + minutesLeft(id), 0));
   const soon = $derived(comingUp(10));
+  // On a wide screen: the rest of the queue beside the deck, and Coming up as an agenda by day.
+  const rest = $derived(ui.wide ? order.slice(1) : []);
+  const agenda = $derived.by(() => {
+    if (!ui.wide) return [];
+    const out: { day: string; items: typeof soon }[] = [];
+    for (const item of comingUp(8)) {
+      if (out.at(-1)?.day !== item.air) out.push({ day: item.air, items: [] });
+      out.at(-1)!.items.push(item);
+    }
+    return out;
+  });
   const empty = $derived(Object.keys(lib.entries).length === 0);
   // Shows on her list she hasn't started: Up next waits for their first tick.
   const unstarted = $derived(Object.keys(lib.entries).filter((id) => lib.progress(Number(id)).list === 'want').length);
@@ -244,6 +255,23 @@
     }
   }
 
+  // ← Later, → Watched, Enter opens the top card (when nothing else has the focus).
+  function onWindowKey(e: KeyboardEvent) {
+    if (!active || !top.length || typing(e) || e.defaultPrevented) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      act(e.key === 'ArrowLeft' ? 'later' : 'watch');
+    } else if (e.key === 'Enter' && (document.activeElement === document.body || !document.activeElement)) {
+      e.preventDefault();
+      openShow(top[0], els[top[0]]?.querySelector('.face .poster'));
+    }
+  }
+
+  function front(id: number) {
+    if (busy) return;
+    lib.toFront(id);
+  }
+
   function onKey(e: KeyboardEvent, id: number) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -293,6 +321,8 @@
   </div>
 {/snippet}
 
+<svelte:window onkeydown={onWindowKey} />
+
 <section class="view" aria-labelledby="home-h">
   <header class="head">
     <div>
@@ -307,6 +337,7 @@
       <ewo-button slot="actions" variant="primary" onclick={() => go('/search')}>{@html slot(I.search)}{t('home.first.find')}</ewo-button>
     </ewo-empty>
   {:else}
+    <div class="up"><div class="up-deck">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="deck" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
       {#each top as id, i (id)}
@@ -351,11 +382,61 @@
     </div>
     {#if top.length}
       <div class="acts">
-        <ewo-button size="lg" onclick={() => act('later')}>{@html slot(I.clock)}{t('home.later')}</ewo-button>
-        <ewo-button size="lg" variant="primary" onclick={() => act('watch')}>{@html slot(I.check)}{t('home.watched')}</ewo-button>
+        <ewo-button size="lg" onclick={() => act('later')}>{@html slot(I.clock)}{t('home.later')}{#if ui.wide}<kbd class="kbd" aria-hidden="true">←</kbd>{/if}</ewo-button>
+        <ewo-button size="lg" variant="primary" onclick={() => act('watch')}>{@html slot(I.check)}{t('home.watched')}{#if ui.wide}<kbd class="kbd" aria-hidden="true">→</kbd>{/if}</ewo-button>
       </div>
     {/if}
+    </div>
+    {#if ui.wide}
+      <div class="up-side">
+        {#if rest.length}
+          <div>
+            <h2 class="h4">{t('home.then')} <small>{t('home.then.hint')}</small></h2>
+            <div class="qlist">
+              {#each rest as id (id)}
+                {@const show = lib.shows[id]}
+                {@const next = lib.progress(id).next}
+                {#if show && next}
+                  <button class="qrow" onclick={() => front(id)}>
+                    <Poster {show} titled={false} size="w185" class="th" />
+                    <span class="qt">
+                      <b>{show.title}</b>
+                      <span><b class="code">{code(next.s, next.e)}</b> {next.title}</span>
+                      <small>{t('home.then.left', { time: hm(minutesLeft(id)) })}</small>
+                    </span>
+                  </button>
+                {/if}
+              {/each}
+            </div>
+          </div>
+        {/if}
+        <div>
+          <h2 class="h4">{t('home.coming')}</h2>
+          {#if agenda.length}
+            {#each agenda as g (g.day)}
+              {@const [big, small] = fmtAgenda(g.day, lib.day)}
+              <div class="ag">
+                <div class="ag-d"><b>{big}</b><span>{small}</span></div>
+                <div class="ag-r">
+                  {#each g.items as item (item.id + ':' + item.s + ':' + item.e)}
+                    {@const show = lib.shows[item.id]}
+                    <a class="ar" href="/show/{item.id}" onclick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); openShow(item.id, e.currentTarget.querySelector('.poster')); }}>
+                      <Poster {show} titled={false} size="w185" class="th" />
+                      <span><b>{show.title}</b><small>{item.e === 1 ? t('card.season.starts', { s: item.s }) : code(item.s, item.e)}</small></span>
+                    </a>
+                  {/each}
+                </div>
+              </div>
+            {/each}
+          {:else}
+            <p class="none">{t('home.coming.none')}</p>
+          {/if}
+        </div>
+      </div>
+    {/if}
+    </div>
 
+    {#if !ui.wide}
     <h2 class="h4">{t('home.coming')}</h2>
     {#if soon.length}
       <div class="strip">
@@ -371,6 +452,7 @@
       </div>
     {:else}
       <p class="none">{t('home.coming.none')}</p>
+    {/if}
     {/if}
   {/if}
 </section>

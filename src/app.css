@@ -359,6 +359,141 @@ img { display: block; }
 ewo-toaster { inset: auto 0 calc(var(--tabs) + 12px) 0; }
 @media (min-width: 900px) { ewo-toaster { inset: auto 0 96px 0; } }
 
+/* ---------- a wide screen (look "Rail", the user's pick, 2026-11-30) ----------
+   From 960 px the tab bar stands up as a rail at the left: icons with their labels under them, and
+   from 1200 px the full rail with counts, her services and her name. Up next puts the rest of the
+   queue and Coming up beside the deck; a show opens beside the rail with its poster on the left;
+   Library shows every list as a section. Below 960 px nothing here applies: the phone's layout.
+   The breakpoint is `ui.wide` in ui.svelte.ts too. */
+@media (min-width: 960px) {
+  :root { --rail: 78px; --nav-room: 0px; }
+  main { padding-left: var(--rail); }
+  .view { max-width: 1120px; padding: 28px 32px 44px; }
+
+  .tabs {
+    inset: 0 auto 0 0;
+    width: var(--rail);
+    height: auto;
+    translate: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 18px 6px max(18px, var(--safe-b));
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    background: rgb(12 12 14 / 0.62);
+  }
+  .tabs .brand { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 0 16px; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .tabs .brand img { width: 30px; height: 30px; flex: none; }
+  .tabs .brand b { display: none; }
+  .tabs a { flex: none; height: 62px; padding: 0; gap: 3px; align-content: center; border-radius: 12px; color: var(--ink2); }
+  .tabs a svg { width: 25px; height: 25px; }
+  .tabs a em { display: none; }
+  .tabs a[aria-current] { background: rgb(255 255 255 / 0.08); color: #fff; }
+  .tabs .dot { top: 12px; left: calc(50% + 8px); box-shadow: 0 0 0 2px #121214; }
+  .rsvc { display: none; }
+  .racc { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0; border-radius: 12px; color: var(--ink2); font-size: 14px; text-decoration: none; }
+  .racc span:not(.av) { display: none; }
+  .av { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #2c2a30; color: #fff; font-weight: 600; font-size: 14px; box-shadow: inset 0 0 0 1px var(--line2); }
+
+  ewo-toaster { inset: auto 24px 24px auto; margin: 0; }
+  kbd.kbd { display: none; }
+
+  /* Up next: the deck, and beside it the queue and Coming up */
+  .up { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 40px; align-items: start; }
+  .up-deck { padding-top: 6px; }
+  .up-deck .deck { width: 250px; margin-top: 0; }
+  .up-deck .acts { margin-top: 40px; }
+  .up-deck .acts ewo-button { flex: none; }
+  .up-side { display: grid; gap: 26px; align-items: start; }
+  .up-side .h4 { margin: 0 0 10px; }
+  .up-side .h4 small { margin-left: 6px; font-size: 13px; font-weight: 500; color: var(--ink3); }
+  .qlist { display: grid; gap: 2px; margin: 0 -8px; }
+  .qrow { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; padding: 8px; border: 0; border-radius: 14px; background: none; text-align: left; }
+  .poster.th { width: 48px; aspect-ratio: 2 / 3; border-radius: 8px; }
+  .qt { display: grid; line-height: 1.3; }
+  .qt > b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qt > span { font-size: 14px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qt .code { font-weight: 600; }
+  .qt > small { font-size: 12px; color: var(--ink3); }
+  .ag { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .ag:first-of-type { border-top: 0; padding-top: 2px; }
+  .ag-d b { display: block; font-size: 15px; line-height: 1.2; }
+  .ag-d span { font-size: 12px; color: var(--ink3); }
+  .ag-r { display: grid; gap: 10px; }
+  .ar { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: center; text-decoration: none; }
+  .ar .poster.th { width: 32px; border-radius: 6px; }
+  .ar b { display: block; font-size: 14px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ar small { display: block; font-size: 12px; color: var(--ink2); }
+
+  /* a show, beside the rail: the poster column stays while the episodes scroll */
+  main[inert] { visibility: hidden; }
+  .show.wide { left: var(--rail); background: none; }
+  .sp { max-width: 1120px; margin: 0 auto; padding: 28px 32px 44px; }
+  .sp-bar { display: flex; justify-content: space-between; margin-bottom: 18px; }
+  .show.wide .round { background: rgb(255 255 255 / 0.08); }
+  .sp-grid { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 36px; align-items: start; }
+  .sp-side { position: sticky; top: 24px; display: grid; gap: 18px; }
+  .sp-poster { position: relative; aspect-ratio: 2 / 3; border-radius: 18px; overflow: hidden; background: var(--raise); box-shadow: 0 30px 60px -30px #000, 0 0 0 1px rgb(255 255 255 / 0.07); }
+  .sp-side .stat, .sp-side .addbtn, .sp-side .where { margin: 0; }
+  .show.wide .body { margin: 0; padding: 0; max-width: none; }
+  .show.wide .title { font-size: 44px; }
+  .show.wide .blurb { max-width: 62ch; }
+  .show.wide .ep.has-still { grid-template-columns: 26px 112px minmax(0, 1fr) 44px; }
+  .show.wide .still { width: 112px; }
+  .show.wide .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 16px 12px; overflow: visible; margin: 0; padding: 0; scroll-snap-type: none; }
+  .show.wide .tile { width: auto; }
+
+  /* Library and Search: every list as a section, wider posters, the index in two columns */
+  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; margin-bottom: 26px; }
+  .chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 24px 16px; }
+  .lsec { margin-bottom: 34px; }
+  .lsec > h2 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; font-size: 18px; font-weight: 600; }
+  .lsec > h2 span { font-size: 14px; font-weight: 500; color: var(--ink3); }
+  .idx.cols { padding-right: 0; columns: 2; column-gap: 56px; }
+  .idx.cols > .L:first-child { margin-top: 0; }
+  .idx.cols .L { break-after: avoid; break-inside: avoid; }
+  .idx.cols .ie { break-inside: avoid; }
+  .q { position: static; max-width: 560px; margin: 0 0 22px; padding: 0; background: none; }
+  .strip { margin: 0; padding: 0 0 6px; }
+
+  /* You: her numbers on the left, settings and the account on the right */
+  .me2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start; }
+  .me2.one { grid-template-columns: minmax(0, 640px); }
+  .me2.one > .me-a { display: none; }
+  .me2 > div > :first-child { margin-top: 0; }
+}
+@media (min-width: 960px) and (hover: hover) and (pointer: fine) {
+  .tabs a:not([aria-current]):hover, .racc:hover, .qrow:hover { background: rgb(255 255 255 / 0.05); color: var(--ink); }
+}
+/* The keys on the buttons: only where they fit beside the deck, and there's a keyboard. */
+@media (min-width: 1200px) and (hover: hover) and (pointer: fine) {
+  kbd.kbd { display: inline-block; margin-left: 8px; padding: 3px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px currentColor; font: 600 11px/1 var(--ewo-sans); opacity: 0.5; }
+}
+@media (min-width: 1200px) {
+  :root { --rail: 232px; }
+  .view, .sp { padding: 36px 48px 56px; }
+  .tabs { padding: 22px 14px 18px; }
+  .tabs .brand { justify-content: flex-start; padding: 0 8px 22px; }
+  .tabs .brand b { display: inline; }
+  .tabs a { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; font-size: 15px; }
+  .tabs a svg { width: 22px; height: 22px; }
+  .tabs a em { display: inline; margin-left: auto; font-size: 13px; font-style: normal; color: var(--ink3); font-variant-numeric: tabular-nums; }
+  .tabs .dot { position: static; margin-left: auto; box-shadow: none; }
+  .rsvc { display: block; margin-top: 20px; padding: 16px 12px 0; border-top: 1px solid var(--line); }
+  .rsvc small { display: block; margin-bottom: 8px; font-size: 12px; color: var(--ink3); }
+  .rsvc div { display: flex; flex-wrap: wrap; gap: 6px; }
+  .racc { justify-content: flex-start; padding: 8px 10px; }
+  .racc span:not(.av) { display: inline; }
+
+  .up { grid-template-columns: 320px minmax(0, 1fr); gap: 64px; }
+  .up-deck .deck { width: 296px; }
+  .up-side { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
+  .sp-grid { grid-template-columns: 300px minmax(0, 1fr); gap: 56px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .card, .ring .v, .amb { transition: none; }
   .roll { animation-duration: 0.01s; }

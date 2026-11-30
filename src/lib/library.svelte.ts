@@ -64,6 +64,7 @@ type Saved = {
   ticks: Ticks;
   settings: Settings;
   later: number[];
+  front?: number | null;
 };
 
 function read<T>(key: string): T | null {
@@ -94,6 +95,8 @@ class Library {
   settings = $state.raw<Settings>({ ...DEFAULTS });
   /** Shows she sent to the back of the deck, oldest first (until she ticks them again). */
   later = $state.raw<number[]>([]);
+  /** A show she brought to the front of the deck on a wide screen (until she ticks something). */
+  front = $state.raw<number | null>(null);
   queue = $state.raw<Op[]>([]);
   /** Today on this device, YYYY-MM-DD; moves on at midnight. */
   day = $state(today());
@@ -121,6 +124,7 @@ class Library {
       this.ticks = saved.ticks ?? {};
       this.settings = cleanSettings(saved.settings);
       this.later = saved.later ?? [];
+      this.front = saved.front ?? null;
     }
     this.queue = read<Op[]>(QUEUE) ?? [];
     addEventListener('online', () => {
@@ -219,6 +223,7 @@ class Library {
         this.entries = entries;
         this.ticks = ticks;
         this.later = this.later.filter((id) => id !== op.show);
+        if (this.front === op.show) this.front = null;
         break;
       }
       case 'state':
@@ -250,6 +255,7 @@ class Library {
         if (op.t === 'tick') {
           setEntry(op.show, { touched: Math.max(this.entries[op.show]?.touched ?? 0, Math.min(op.at, now)) });
           this.later = this.later.filter((id) => id !== op.show);
+          this.front = null;
         }
         break;
       }
@@ -262,6 +268,14 @@ class Library {
   /** Sends a show to the back of the deck. */
   sendBack(id: number) {
     this.later = [...this.later.filter((x) => x !== id), id];
+    if (this.front === id) this.front = null;
+    this.#persist();
+  }
+
+  /** Brings a show to the front of the deck; the rest keep their order. */
+  toFront(id: number) {
+    this.later = this.later.filter((x) => x !== id);
+    this.front = id;
     this.#persist();
   }
 
@@ -272,7 +286,7 @@ class Library {
 
   save() {
     clearTimeout(this.#saveTimer);
-    const saved: Saved = { v: 1, me: this.me, etag: this.#etag, shows: this.shows, entries: this.entries, ticks: this.ticks, settings: this.settings, later: this.later };
+    const saved: Saved = { v: 1, me: this.me, etag: this.#etag, shows: this.shows, entries: this.entries, ticks: this.ticks, settings: this.settings, later: this.later, front: this.front };
     try {
       localStorage.setItem(KEY, JSON.stringify(saved));
       localStorage.setItem(QUEUE, JSON.stringify(this.queue));
@@ -353,6 +367,7 @@ class Library {
     // Whatever was changed here since (and isn't on the server yet) goes back on top.
     for (const op of this.queue) this.#local(op);
     this.later = this.later.filter((id) => id in this.entries);
+    if (this.front !== null && !(this.front in this.entries)) this.front = null;
     this.save();
   }
 
@@ -395,6 +410,7 @@ class Library {
     this.ticks = {};
     this.queue = [];
     this.later = [];
+    this.front = null;
     this.settings = { ...DEFAULTS };
     this.save();
   }

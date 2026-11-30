@@ -16,6 +16,13 @@ Live at [seriatim.ewolution.cloud](https://seriatim.ewolution.cloud).
 - **Her streaming services.** She ticks the ones she has; every show carries its services' logos
   (TMDB's watch providers for Germany, from JustWatch), Search puts hers first, Library filters by
   them.
+- **A wide screen of its own** (from 960 px; look "Rail"). The tab bar stands up as a rail at the
+  left (icons with labels, from 1200 px with counts, her services and her name). Up next puts the
+  rest of the queue beside the deck (a click brings one to the front) and Coming up as a dated
+  agenda; a show opens beside the rail, its poster, progress and services staying put while the
+  episodes scroll; Library shows every list at once, a chip one alone, the Index in two columns.
+  Keys: ← Later, → Watched, Enter opens the top card, / Search, Esc closes a show. Below 960 px,
+  the phone's layout.
 - **Spoiler-free by default.** Summaries and stills of episodes she hasn't seen stay hidden until a
   tap; specials (season 0) are hidden until she switches them on.
 - **Stars and numbers.** One to five stars per show; time watched, episodes, a year in months, the
