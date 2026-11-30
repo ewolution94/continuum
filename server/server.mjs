@@ -181,7 +181,9 @@ async function servePage(req, res, pathname) {
 async function serveImage(req, res, size, file) {
   const target = await catalog.image(size, file).catch(() => null);
   if (!target) {
-    res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'public, max-age=3600' }).end('Not found');
+    // Not kept anywhere: a missing picture is usually TMDB's image server failing for a moment, and a
+    // cached 404 kept the poster away for an hour (the page also retries once past every cache).
+    res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('Not found');
     return;
   }
   const info = await stat(target);

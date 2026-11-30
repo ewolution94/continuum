@@ -33,6 +33,34 @@ export function openShow(id: number, from?: Element | null) {
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
+/**
+ * A copy of a poster (or a deck card's face) to fly: the element itself, so its own rules draw it (a
+ * drawn or loading one too; copying only its inside left a drawn poster unsized), its picture only
+ * if it is in, and that decoded at once (an async decode showed an empty frame for a moment).
+ */
+export function posterCopy(poster: Element) {
+  const copy = poster.cloneNode(true) as HTMLElement;
+  copy.removeAttribute('style');
+  copy.style.cssText = 'position:absolute;inset:0;width:auto;height:auto;margin:0;border-radius:0;visibility:visible';
+  const live = [...poster.querySelectorAll('img')];
+  copy.querySelectorAll('img').forEach((el, i) => {
+    const from = live[i];
+    if (!from?.complete || !from.naturalWidth || !(from.classList.contains('shown') || from.classList.contains('under'))) return void el.remove();
+    el.decoding = 'sync';
+    el.loading = 'eager';
+  });
+  return copy;
+}
+
+/** The corners of what a poster sits in (the deck's card rounds its face, not the poster). */
+export function cornerOf(poster: Element) {
+  for (let el: Element | null = poster, i = 0; el && i < 3; el = el.parentElement, i++) {
+    const r = getComputedStyle(el).borderTopLeftRadius;
+    if (parseFloat(r) > 0) return r;
+  }
+  return '12px';
+}
+
 /** A poster flies into the Library tab (a show just added). */
 export function flyToLibrary(from: Element | null) {
   const target = document.querySelector('.tabs a[href="/library"] svg');
@@ -45,7 +73,7 @@ export function flyToLibrary(from: Element | null) {
   const rt = target.getBoundingClientRect();
   const clone = document.createElement('div');
   clone.className = 'clone';
-  clone.innerHTML = poster.innerHTML;
+  clone.append(posterCopy(poster));
   document.body.append(clone);
   clone
     .animate(

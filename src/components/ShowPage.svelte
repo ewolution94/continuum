@@ -6,22 +6,27 @@
   // it; hold and drag to tick several. At a season's end the credits roll over the poster. What
   // hasn't loaded yet shows as skeletons; the page slides away when she goes back.
   import { onMount, untrack } from 'svelte';
-  import { cubicIn } from 'svelte/easing';
   import { lib, type Show, type Provider } from '../lib/library.svelte.ts';
   import { loadShow, addShow } from '../lib/shows.ts';
   import { code, fmtDay, fmtWhen, hm, t } from '../lib/i18n.svelte.ts';
   import { artOf, FONTS } from '../lib/poster.ts';
   import { glow, glowNow } from '../lib/colour.ts';
   import { CK, I, slot } from '../lib/icons.ts';
-  import { back } from '../lib/router.svelte.ts';
+  import { back, route, showOf } from '../lib/router.svelte.ts';
   import { img, get } from '../lib/api.ts';
   import { say, oops } from '../lib/toast.ts';
-  import { ui, openShow, RM } from '../lib/ui.svelte.ts';
+  import { ui, openShow, RM, posterCopy, cornerOf } from '../lib/ui.svelte.ts';
   import { dayBefore, episodes, key, upTo } from '../../shared/progress.mjs';
   import Poster from './Poster.svelte';
   import Logos from './Logos.svelte';
 
   let { id }: { id: number } = $props();
+
+  // The poster she tapped. Its picture, if it is in, stands in the header until the header's larger
+  // one is: the flight hands over picture to picture, never to an empty or drawn frame.
+  const from = untrack(() => ui.from);
+  const fromImg = from?.querySelector<HTMLImageElement>('img.shown, img.under');
+  const under = fromImg?.complete && fromImg.naturalWidth ? fromImg.currentSrc || fromImg.src : null;
 
   let full = $state<Show | null>(null);
   let failed = $state(false);
@@ -77,34 +82,46 @@
     // The poster grows out of the one that was tapped: a copy flies from there to the header, inside
     // the page (under its title, over its ground), then hands over to the real poster with a short
     // fade. It is measured after the page's first layout, and it can't outlive the flight (a copy
-    // once stayed on the user's iPhone as a hard-edged block over the title).
-    const from = ui.from;
+    // once stayed on the user's iPhone as a hard-edged block over the title). The tapped one is
+    // hidden meanwhile, so it doesn't show twice while the page's ground comes up.
     ui.from = null;
     let clone: HTMLElement | null = null;
+    let flying = false;
+    // Where it lands, hidden until it has: on a wide screen the poster's whole frame, whose ground and
+    // shadow otherwise stood empty beside the flying copy.
+    let land: HTMLElement | null = null;
     const done = () => {
-      if (heroIn) heroIn.style.visibility = '';
+      if (land) land.style.visibility = '';
+      if (flying && from) from.style.visibility = '';
+      flying = false;
       clone?.remove();
       clone = null;
       retarget = null;
     };
     if (from?.isConnected && !RM() && heroIn) {
       const r0 = from.getBoundingClientRect();
-      const radius = getComputedStyle(from).borderRadius || '12px';
+      const radius = cornerOf(from);
       clone = document.createElement('div');
       clone.className = 'clone in-page';
-      clone.innerHTML = from.innerHTML;
+      const copy = posterCopy(from);
+      clone.append(copy);
       Object.assign(clone.style, { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px`, borderRadius: radius });
       const shade = document.createElement('i');
       shade.className = 'clone-shade';
       clone.append(shade);
       scroller.append(clone);
-      heroIn.style.visibility = 'hidden';
+      land = ui.wide ? (heroIn.parentElement ?? heroIn) : heroIn;
+      land.style.visibility = 'hidden';
+      from.style.visibility = 'hidden';
+      flying = true;
       requestAnimationFrame(() => {
         if (!clone) return;
         const r1 = heroIn.getBoundingClientRect();
-        const end = { left: `${r1.left}px`, top: `${r1.top}px`, width: `${r1.width}px`, height: `${r1.height}px`, borderRadius: ui.wide ? '18px' : '0px' };
+        // On a wide screen the copy takes on the frame's shadow as it lands, so nothing pops at the swap.
+        const shadow = (a: number) => `0 30px 60px -30px rgb(0 0 0 / ${a}), 0 0 0 1px rgb(255 255 255 / ${0.07 * a})`;
+        const end = { left: `${r1.left}px`, top: `${r1.top}px`, width: `${r1.width}px`, height: `${r1.height}px`, borderRadius: ui.wide ? '18px' : '0px', ...(ui.wide && { boxShadow: shadow(1) }) };
         const o = { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' as const };
-        const start = { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px`, borderRadius: radius };
+        const start = { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px`, borderRadius: radius, ...(ui.wide && { boxShadow: shadow(0) }) };
         const fly = clone.animate([start, end], o);
         retarget = () => {
           const r = heroIn.getBoundingClientRect();
@@ -112,10 +129,18 @@
         };
         // The header's shade comes up as it lands, so the copy and the header match at the swap.
         if (!ui.wide) shade.animate([{ opacity: 0 }, { opacity: 1 }], o);
-        clone
-          .getAnimations()[0]
-          .finished.then(() => {
-            if (heroIn) heroIn.style.visibility = '';
+        // A deck card flies whole: its writing (title, episode, progress) fades off the poster as it
+        // lifts, instead of vanishing the moment it's tapped. Only a card's: a plain poster's parts are
+        // its picture, which faded too and left an empty frame flying (2026-11-30).
+        // From where each part is (the swipe stamps are hidden: from 1 they lit up mid-flight).
+        if (!copy.matches('.poster'))
+          for (const part of copy.children) {
+            const o = Number(getComputedStyle(part).opacity);
+            if (!part.matches('.poster') && o > 0) part.animate([{ opacity: o }, { opacity: 0 }], { duration: 220, easing: 'ease-out', fill: 'forwards' });
+          }
+        fly.finished
+          .then(() => {
+            if (land) land.style.visibility = '';
             return clone?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).finished;
           })
           .catch(() => undefined)
@@ -124,9 +149,21 @@
       setTimeout(done, 1500);
     }
     if (!RM()) {
-      // The page's ground fades in under the flying poster; its text rises after it.
-      scroller.animate([{ backgroundColor: 'rgb(10 10 12 / 0)' }, { backgroundColor: 'rgb(10 10 12 / 1)' }], { duration: 300, easing: 'ease-out' });
-      scroller.querySelector('.body')?.animate([{ opacity: 0, transform: 'translateY(34px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: 200, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+      // The page's ground fades in under the flying poster (on a wide screen it has none: the glow
+      // shows through, and the screen under it fades out instead); its text rises after it.
+      if (!ui.wide) {
+        scroller.animate([{ backgroundColor: 'rgb(10 10 12 / 0)' }, { backgroundColor: 'rgb(10 10 12 / 1)' }], { duration: 300, easing: 'ease-out' });
+        // The back button comes up with the ground, not over the screen it leaves.
+        scroller.querySelector('.show-top')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+      }
+      const rise = [{ opacity: 0, transform: 'translateY(34px)' }, { opacity: 1, transform: 'none' }];
+      const risen = { duration: 480, delay: 200, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' as const };
+      scroller.querySelector('.body')?.animate(rise, risen);
+      if (ui.wide) {
+        // What stands beside the poster comes up once the screen under it has gone, not over it.
+        scroller.querySelector('.sp-bar')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 160, easing: 'ease-out', fill: 'backwards' });
+        scroller.querySelector('.sp-rest')?.animate(rise, risen);
+      }
     }
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !hold && !removing && back('/');
     addEventListener('keydown', onKey);
@@ -136,9 +173,29 @@
     };
   });
 
-  /** Back to where she came from: the page sinks and fades. */
-  function leave(_node: Element) {
-    return RM() ? { duration: 0 } : { duration: 240, easing: cubicIn, css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${u * 40}px)` };
+  /**
+   * Back to where she came from, as a fade through: what's on the page goes first (sinking a little),
+   * then its ground, so the screen under it never shows through its text. Fading the whole page at
+   * once laid two screens of text over each other for a quarter of a second (the user: "an artifact
+   * of the series page"), and a transform on the scroller made it the box its fixed top bar sits in,
+   * so a scrolled page's bar jumped away the moment she went back.
+   */
+  const LEAVE = 280;
+  function leave(node: Element) {
+    if (RM()) return { duration: 0 };
+    // Linear, so the page answers the tap at once (an ease-in barely moved for the first 100 ms).
+    const out = { duration: LEAVE * 0.5, fill: 'forwards' as const };
+    for (const part of node.children) {
+      const el = part as HTMLElement;
+      el.animate([{ opacity: 1 }, { opacity: 0 }], out);
+      if (!el.matches('.show-top')) el.animate([{ translate: '0 0' }, { translate: '0 24px' }], { ...out, easing: 'cubic-bezier(.4,0,1,1)' });
+    }
+    // Its ground goes once all of that has (overlapping by 30 ms still laid a faint page of text over
+    // the other), and stays when another show's page comes up over it (More like this): fading both
+    // grounds at once let the screen under them show through.
+    if (!ui.wide && showOf(route.path) === null) node.animate([{ backgroundColor: 'rgb(10 10 12 / 1)' }, { backgroundColor: 'rgb(10 10 12 / 0)' }], { duration: LEAVE * 0.5, delay: LEAVE * 0.5, easing: 'ease-out', fill: 'forwards' });
+    // Svelte keeps the page this long; the animations above draw it.
+    return { duration: LEAVE };
   }
 
   $effect(() => {
@@ -158,6 +215,15 @@
       .catch(() => (similar = []))
       .finally(() => (similarLoading = false));
   });
+
+  /** An episode's still comes in with a short fade instead of popping in (at once if it's in memory). */
+  function fadeIn(el: HTMLImageElement) {
+    const show = () => el.classList.add('shown');
+    if (el.complete && el.naturalWidth) {
+      el.style.transition = 'none';
+      show();
+    } else el.addEventListener('load', show, { once: true });
+  }
 
   let scrolled = $state(false);
   function parallax() {
@@ -484,7 +550,7 @@
       {@const still = ep[5] && (lib.settings.stills || seen.has(k)) ? ep[5] : null}
       <li class="ep" class:on class:fut class:held={paint?.keys.has(k)} class:pop={paint?.keys.has(k)} class:has-still={!!still}>
         <span class="en">{ep[0]}</span>
-        {#if still}<span class="still"><img src={img(still, 'w185')} alt="" loading="lazy" decoding="async" /></span>{/if}
+        {#if still}<span class="still"><img src={img(still, 'w185')} alt="" loading="lazy" decoding="async" use:fadeIn /></span>{/if}
         <span class="ett">
           <b>{ep[1] || code(current, ep[0])}</b>
           <small>
@@ -597,7 +663,7 @@
       <div class="sp-grid">
         <aside class="sp-side">
           <div class="sp-poster" style:width={posterW ? `min(100%, ${posterW}px)` : null}>
-            <div class="hero-in" bind:this={heroIn}>{#if show}<Poster {show} size="w780" eager />{/if}</div>
+            <div class="hero-in" bind:this={heroIn}>{#if show}<Poster {show} size="w780" eager {under} />{/if}</div>
             {@render creditRoll()}
           </div>
           {#if show}<div class="sp-rest" bind:offsetHeight={restH}>{@render status()}{@render whereTo(show)}</div>{/if}
@@ -625,7 +691,7 @@
   <div class="hero" bind:this={heroEl}>
     <div class="hero-in" bind:this={heroIn}>
       <!-- Without its printed title: the page's own title sits where a poster has its name. -->
-      {#if show}<Poster {show} size="w780" eager titled={false} />{/if}
+      {#if show}<Poster {show} size="w780" eager titled={false} {under} />{/if}
     </div>
     {@render creditRoll()}
   </div>

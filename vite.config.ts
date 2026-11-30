@@ -15,7 +15,23 @@ const PORT = 7910;
 
 // The dev server answers the API with the production code, on its own file in data/: the demo shows
 // (or TMDB with TMDB_TOKEN set), passkeys on localhost, the owner page open to everyone, and Census
-// counting nothing.
+// counting nothing. With CONTINUUM_UPSTREAM=https://continuum.ewolution.cloud the catalogue (search,
+// shows, pictures) comes from there instead, read only, so real posters can be checked without the
+// token; the library, the account and the ticks stay local.
+const UPSTREAM = process.env.CONTINUUM_UPSTREAM?.replace(/\/$/, '') ?? '';
+const CATALOGUE = /^\/(img\/|api\/(search|suggest|show\/|similar\/|providers))/;
+
+async function fromUpstream(req: any, res: any) {
+  const up = await fetch(UPSTREAM + req.url, { headers: { accept: req.headers.accept ?? '*/*' } });
+  const headers: Record<string, string> = {};
+  for (const name of ['content-type', 'cache-control']) {
+    const value = up.headers.get(name);
+    if (value) headers[name] = value;
+  }
+  res.writeHead(up.status, headers);
+  res.end(Buffer.from(await up.arrayBuffer()));
+}
+
 function server(origin: string): Plugin {
   const census = createCensus({ site: 'continuum' });
   type Handler = { handle(req: unknown, res: unknown, url: URL): Promise<boolean> };
@@ -23,6 +39,7 @@ function server(origin: string): Plugin {
   const middleware = async (req: any, res: any, next: (error?: unknown) => void) => {
     try {
       if (await census(req, res)) return;
+      if (UPSTREAM && req.method === 'GET' && CATALOGUE.test(req.url ?? '')) return void (await fromUpstream(req, res));
       if (!handlers) {
         const store = openStore('data/dev.sqlite');
         const catalog = createCatalog({ store, token: process.env.TMDB_TOKEN ?? '', dataDir: 'data' });

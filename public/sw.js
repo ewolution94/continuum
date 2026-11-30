@@ -123,6 +123,36 @@ async function fromNetworkFirst(request, cacheName) {
   }
 }
 
+/**
+ * A poster: from the cache, else the network, kept for next time. The cache is trimmed once a few
+ * seconds after the last new poster, not on every request: a grid of fifty posters read the cache's
+ * whole key list fifty times while the pictures it was waiting for queued behind.
+ */
+async function fromPosters(event, request) {
+  const hit = await matchIn(POSTERS, request);
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (storable(response)) {
+    const copy = response.clone();
+    event.waitUntil(
+      caches
+        .open(POSTERS)
+        .then((cache) => cache.put(request, copy))
+        .then(trimSoon),
+    );
+  }
+  return response;
+}
+
+let trimming = null;
+function trimSoon() {
+  trimming ??= new Promise((resolve) => setTimeout(resolve, 5000))
+    .then(() => trim(POSTERS, POSTER_LIMIT))
+    .catch(() => undefined)
+    .finally(() => (trimming = null));
+  return trimming;
+}
+
 async function trim(cacheName, limit) {
   const cache = await caches.open(cacheName);
   const keys = await cache.keys();
@@ -165,12 +195,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.pathname.startsWith('/img/')) {
-    event.respondWith(
-      fromCacheFirst(request, POSTERS).then((response) => {
-        event.waitUntil(trim(POSTERS, POSTER_LIMIT));
-        return response;
-      }),
-    );
+    event.respondWith(fromPosters(event, request));
     return;
   }
 
