@@ -56,6 +56,20 @@
   let heroEl = $state<HTMLElement>(null!);
   let heroIn = $state<HTMLElement>(null!);
 
+  // Wide: the poster column stays put while the episodes scroll, so on a short window the poster
+  // narrows until the whole column (its actions and where it streams too) fits between 24 px margins.
+  // Measured below the poster only: what's there doesn't change with the poster's size.
+  let winH = $state(900);
+  let restH = $state(0);
+  const posterW = $derived(restH ? Math.max(150, Math.floor(((winH - 48 - 18 - restH) * 2) / 3)) : 0);
+  // That column can still grow as the whole show loads, narrowing the poster: a flight under way
+  // then heads for where the poster is now.
+  let retarget: (() => void) | null = null;
+  $effect(() => {
+    void posterW;
+    untrack(() => retarget?.());
+  });
+
   onMount(() => {
     loadShow(id)
       .then((s) => (full = s))
@@ -71,6 +85,7 @@
       if (heroIn) heroIn.style.visibility = '';
       clone?.remove();
       clone = null;
+      retarget = null;
     };
     if (from?.isConnected && !RM() && heroIn) {
       const r0 = from.getBoundingClientRect();
@@ -89,7 +104,12 @@
         const r1 = heroIn.getBoundingClientRect();
         const end = { left: `${r1.left}px`, top: `${r1.top}px`, width: `${r1.width}px`, height: `${r1.height}px`, borderRadius: ui.wide ? '18px' : '0px' };
         const o = { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' as const };
-        clone.animate([{ left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px`, borderRadius: radius }, end], o);
+        const start = { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px`, borderRadius: radius };
+        const fly = clone.animate([start, end], o);
+        retarget = () => {
+          const r = heroIn.getBoundingClientRect();
+          (fly.effect as KeyframeEffect).setKeyframes([start, { ...end, left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` }]);
+        };
         // The header's shade comes up as it lands, so the copy and the header match at the swap.
         if (!ui.wide) shade.animate([{ opacity: 0 }, { opacity: 1 }], o);
         clone
@@ -564,6 +584,8 @@
   {/if}
 {/snippet}
 
+<svelte:window bind:innerHeight={winH} />
+
 {#if ui.wide}
   <!-- A wide screen: the page opens beside the rail; the poster, where she is and where it streams
        stay put on the left while the episodes scroll on the right. -->
@@ -574,11 +596,11 @@
       </div>
       <div class="sp-grid">
         <aside class="sp-side">
-          <div class="sp-poster">
+          <div class="sp-poster" style:width={posterW ? `min(100%, ${posterW}px)` : null}>
             <div class="hero-in" bind:this={heroIn}>{#if show}<Poster {show} size="w780" eager />{/if}</div>
             {@render creditRoll()}
           </div>
-          {#if show}{@render status()}{@render whereTo(show)}{/if}
+          {#if show}<div class="sp-rest" bind:offsetHeight={restH}>{@render status()}{@render whereTo(show)}</div>{/if}
         </aside>
         <div class="body">
           {#if !show}
