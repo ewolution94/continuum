@@ -1,0 +1,33 @@
+{
+  "name": "seriatim",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Seriatim: the series you watch, one tick at a time. Up next as a deck of posters, your streaming services, by invite.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server/server.mjs",
+    "check": "svelte-check --tsconfig ./tsconfig.json --threshold error",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^14.1.0",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "^5.3.0",
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@simplewebauthn/browser": "^14.0.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@tsconfig/svelte": "^5.0.9",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.8",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0"
+  }
+}

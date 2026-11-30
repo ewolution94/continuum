@@ -1,0 +1,14 @@
+# For trying the image locally (it builds from source). The NAS runs deploy/portainer-stack.yml.
+services:
+  seriatim:
+    build: .
+    image: ghcr.io/ewolution94/seriatim:latest
+    container_name: seriatim
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - SERIATIM_ORIGIN=http://localhost:8080
+      - TMDB_TOKEN=${TMDB_TOKEN:-}
+    volumes:
+      - ./data:/data

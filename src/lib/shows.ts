@@ -1,0 +1,132 @@
+// Shows from the catalogue (the whole show, summaries and stills too, for its page), adding one to
+// the library, and the lines the lists say about a show.
+
+import { get } from './api.ts';
+import { code, fmtWhen, hm, t } from './i18n.svelte.ts';
+import { lib, libraryShows, type Card, type Providers, type Show } from './library.svelte.ts';
+import { episodes } from '../../shared/progress.mjs';
+
+const full = new Map<number, Promise<Show>>();
+
+/** The whole show from the server, once per page visit (a refetch after an hour). */
+export function loadShow(id: number, { fresh = false } = {}): Promise<Show> {
+  let p = full.get(id);
+  if (!p || fresh) {
+    p = get<{ show: Show; providers: Providers }>(`/api/show/${id}`).then(({ show, providers }) => {
+      const out = { ...show, providers };
+      if (lib.has(id)) lib.remember(out);
+      return out;
+    });
+    full.set(id, p);
+    p.catch(() => full.delete(id));
+    setTimeout(() => full.get(id) === p && full.delete(id), 3_600_000);
+  }
+  return p;
+}
+
+/** Adds a show to her library (Want to watch, until she ticks something). */
+export async function addShow(id: number) {
+  const show = await loadShow(id);
+  lib.remember(show);
+  lib.apply({ t: 'add', show: id, at: Date.now() });
+  return show;
+}
+
+/** What a card in Library or the index says under the title. */
+export function subLine(id: number): string {
+  const show = lib.shows[id];
+  if (!show) return '';
+  const p = lib.progress(id);
+  const entry = lib.entry(id);
+  switch (p.list) {
+    case 'watching':
+      return t('sub.next', { code: code(p.next!.s, p.next!.e) });
+    case 'waiting':
+      if (!p.upcoming?.air) return t('sub.soon');
+      return p.upcoming.e === 1 ? t('sub.starts', { s: p.upcoming.s, day: fmtWhen(p.upcoming.air, lib.day) }) : t('sub.ep', { e: p.upcoming.e, day: fmtWhen(p.upcoming.air, lib.day) });
+    case 'want':
+      return t('sub.want', { n: p.aired, time: hm(minutesLeft(id)) });
+    case 'finished': {
+      const times = lib.timesWatched(id);
+      return times > 1 ? t('sub.times', { n: times }) : t('sub.finished', { time: hm(minutesSeen(id)) });
+    }
+    case 'paused':
+      return p.next ? t('sub.paused', { code: code(p.next.s, p.next.e) }) : t('list.paused');
+    case 'dropped':
+      return t('sub.dropped');
+  }
+  void entry;
+  return '';
+}
+
+const runtimeOf = (show: Show, rt: number | null) => rt ?? show.runtime ?? 45;
+
+/** Minutes of aired episodes she hasn't seen in this watch-through. */
+export function minutesLeft(id: number) {
+  const show = lib.shows[id];
+  if (!show) return 0;
+  const seen = lib.seen(id);
+  let m = 0;
+  for (const ep of episodes(show, { specials: lib.settings.specials })) {
+    if (ep.air && ep.air <= lib.day && !seen.has(`${ep.s}:${ep.e}`)) m += runtimeOf(show, ep.runtime);
+  }
+  return m;
+}
+
+/** Minutes she's watched of a show, every watch-through. */
+export function minutesSeen(id: number) {
+  const show = lib.shows[id];
+  const runs = lib.ticks[id];
+  if (!show || !runs) return 0;
+  const rt = new Map<string, number>();
+  for (const season of show.seasons) for (const ep of season.eps) rt.set(`${season.n}:${ep[0]}`, runtimeOf(show, ep[3]));
+  let m = 0;
+  for (const days of Object.values(runs)) for (const k of Object.keys(days)) m += rt.get(k) ?? runtimeOf(show, null);
+  return m;
+}
+
+/**
+ * Up next, in order: the shows she's watching, the most recently watched first, a show with an
+ * episode newer than her last tick at the front of it, the ones she sent back at the end.
+ */
+export function deckOrder(): number[] {
+  const watching = libraryShows()
+    .filter(([s]) => lib.progress(s.id).list === 'watching')
+    .map(([s, e]) => {
+      const p = lib.progress(s.id);
+      const fresh = p.next?.air ? new Date(`${p.next.air}T08:00:00`).getTime() : 0;
+      return { id: s.id, at: Math.max(e.touched, fresh > e.touched ? fresh : 0) };
+    })
+    .sort((a, b) => b.at - a.at)
+    .map((x) => x.id);
+  const back = lib.later.filter((id) => watching.includes(id));
+  return [...watching.filter((id) => !back.includes(id)), ...back];
+}
+
+/** The next few episodes to come out of her shows, soonest first. */
+export function comingUp(limit = 10) {
+  const out: { id: number; s: number; e: number; air: string }[] = [];
+  for (const [show, entry] of libraryShows()) {
+    if (entry.state === 'dropped') continue;
+    let n = 0;
+    for (const ep of episodes(show, { specials: false })) {
+      if (!ep.air || ep.air <= lib.day) continue;
+      out.push({ id: show.id, s: ep.s, e: ep.e, air: ep.air });
+      if (++n >= 2) break;
+    }
+  }
+  return out.sort((a, b) => a.air.localeCompare(b.air)).slice(0, limit);
+}
+
+/** A title for sorting: without a leading article. */
+export const sortKey = (title: string) => title.replace(/^(the|a|an|der|die|das|ein|eine)\s+/i, '');
+
+/** Case and accents folded, ß as ss: for matching what she types. */
+export const fold = (s: string) =>
+  String(s)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/ß/g, 'ss');
+
+export type { Card };

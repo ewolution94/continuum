@@ -1,0 +1,96 @@
+name: CI
+
+# Runs on pull requests, and is the gate docker-publish.yml calls before it publishes
+# anything, so the checks guarding a PR and the checks guarding a deploy can't drift apart.
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Typecheck, test, build
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # Matches the Dockerfile.
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # The built page served by the real production server: the demo catalogue, an account made
+      # through the store's recovery code, a tick synced and read back, and the headers.
+      - name: Smoke test the production server
+        run: |
+          base=http://127.0.0.1:7999
+          export SERIATIM_DATA=$(mktemp -d) SERIATIM_ORIGIN=$base
+          PORT=7999 node server/server.mjs &
+          server=$!
+          for _ in $(seq 1 20); do curl -sf $base/healthz && break; sleep 0.5; done
+          curl -sf $base/ | grep -q '<title>Seriatim</title>'
+          node --input-type=module -e "
+            const get = (p, h = {}) => fetch('$base' + p, { headers: h });
+            const post = (p, b, h = {}) => fetch('$base' + p, { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(b) });
+            const hello = await (await get('/api/hello')).json();
+            if (hello.me !== null || hello.live !== false) throw new Error('hello');
+            const { results } = await (await get('/api/suggest')).json();
+            const id = results[0].id;
+            const { show } = await (await get('/api/show/' + id)).json();
+            if (!show.seasons.length) throw new Error('show');
+            const page = await (await get('/show/' + id)).text();
+            if (!page.includes('<title>' + show.title + ' · Seriatim</title>') || !page.includes('noindex')) throw new Error('show page');
+            if ((await get('/api/library')).status !== 401) throw new Error('library without an account');
+            if ((await post('/api/auth/recover', { code: 'AAAAA-AAAAA-AAAAA-AAAAA' })).status !== 404) throw new Error('recover');
+            if ((await post('/api/auth/register/options', { invite: 'x'.repeat(22), name: 'Smoke' })).status !== 404) throw new Error('invite');
+            const login = await (await post('/api/auth/login/options', {})).json();
+            if (!login.flow || login.options.rpId !== '127.0.0.1') throw new Error('passkey options');
+            console.log('api ok');
+          "
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/nothing/here)" = 404
+          curl -s $base/nothing/here | grep -q '<div id="app">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/i/AAAAAAAAAAAAAAAAAAAAAA)" = 200
+          curl -sI $base/ | grep -qi "content-security-policy: default-src 'self'"
+          curl -sI $base/ | grep -i "content-security-policy" | grep -q "connect-src 'self'"
+          curl -sI $base/ | grep -qi "cache-control: no-cache"
+          curl -sf $base/robots.txt | grep -q 'Disallow: /'
+          curl -sf $base/manifest.webmanifest | grep -q '"name": "Seriatim"'
+          curl -sfI $base/sw.js | grep -qi 'service-worker-allowed: /'
+          curl -sf -o /dev/null $base/og.png
+          curl -sf -o /dev/null $base/icons/apple-touch-icon.png
+          curl -sf -o /dev/null $base/icons/badge-96.png
+          asset=$(curl -s $base/ | grep -o '/assets/[^"]*\.js' | head -1)
+          curl -sI "$base$asset" | grep -qi 'cache-control: public, max-age=31536000, immutable'
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/assets/missing.js)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST $base/)" = 405
+          # A form from another site can't post to the API.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data 'code=x' $base/api/auth/recover)" = 415
+          # Without Access the owner page is closed.
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/api/owner)" = 503
+          # The Census forwarder is wired in; without SERIATIM_CENSUS it answers locally.
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/_e.js)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data '{}' $base/_e)" = 204
+          # Without Dashboard: its values block in every page with the built-in ones, and the manifest.
+          curl -sf $base/ | grep -q 'id="ewo-config"'
+          curl -sf $base/ewo.config.json | grep -q '"app": "seriatim"'
+          kill $server
+          wait $server || true

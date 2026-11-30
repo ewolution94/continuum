@@ -1,0 +1,7 @@
+{
+  "app": "seriatim",
+  "version": 1,
+  "settings": {
+    "lang": { "family": true }
+  }
+}

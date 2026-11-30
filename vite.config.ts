@@ -1,0 +1,57 @@
+import { defineConfig, type Plugin } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+// @ts-expect-error: plain .mjs modules shared with the production server
+import { createCensus } from './server/census.mjs';
+// @ts-expect-error: as above
+import { openStore } from './server/store.mjs';
+// @ts-expect-error: as above
+import { createCatalog } from './server/catalog.mjs';
+// @ts-expect-error: as above
+import { createApi } from './server/api.mjs';
+// @ts-expect-error: as above
+import { createOwner } from './server/owner.mjs';
+
+const PORT = 7910;
+
+// The dev server answers the API with the production code, on its own file in data/: the demo shows
+// (or TMDB with TMDB_TOKEN set), passkeys on localhost, the owner page open to everyone, and Census
+// counting nothing.
+function server(origin: string): Plugin {
+  const census = createCensus({ site: 'seriatim' });
+  type Handler = { handle(req: unknown, res: unknown, url: URL): Promise<boolean> };
+  let handlers: Handler[] | null = null;
+  const middleware = async (req: any, res: any, next: (error?: unknown) => void) => {
+    try {
+      if (await census(req, res)) return;
+      if (!handlers) {
+        const store = openStore('data/dev.sqlite');
+        const catalog = createCatalog({ store, token: process.env.TMDB_TOKEN ?? '', dataDir: 'data' });
+        const api = createApi({ store, catalog, origin });
+        handlers = [createOwner({ store, auth: api.auth, check: async () => 'owner@localhost' }), api];
+      }
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      for (const h of handlers) if (await h.handle(req, res, url)) return;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+  return {
+    name: 'seriatim-server',
+    configureServer: (s) => void s.middlewares.use(middleware),
+    configurePreviewServer: (s) => void s.middlewares.use(middleware),
+  };
+}
+
+export default defineConfig(({ command }) => ({
+  plugins: [svelte(), server(`http://localhost:${command === 'serve' ? PORT : PORT + 1}`)],
+  // 7900 is the NAS port; locally the app runs beside it.
+  server: { port: PORT, strictPort: true },
+  preview: { port: PORT + 1, strictPort: true },
+  build: {
+    target: 'es2022',
+    cssTarget: ['chrome123', 'safari17.5', 'firefox120'],
+    // The CSP allows fonts from 'self' only, not data: (learnings/toolchain.md).
+    assetsInlineLimit: 0,
+  },
+}));

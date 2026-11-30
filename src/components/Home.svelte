@@ -1,0 +1,376 @@
+<script lang="ts">
+  // Up next: the deck of poster cards (look A). Swipe right or Watched: the card turns over to the
+  // next episode; at a season's end the credits roll on its back first. Swipe left or Later: the show
+  // goes to the back. A tap opens the show. Under it, what's coming up.
+  import { tick as settle } from 'svelte';
+  import { fade } from 'svelte/transition';
+  import { lib } from '../lib/library.svelte.ts';
+  import { code, fmtWhen, hm, t } from '../lib/i18n.svelte.ts';
+  import { comingUp, deckOrder, minutesLeft } from '../lib/shows.ts';
+  import { artOf } from '../lib/poster.ts';
+  import { FONTS } from '../lib/poster.ts';
+  import { glow, glowNow } from '../lib/colour.ts';
+  import { I, slot } from '../lib/icons.ts';
+  import { go } from '../lib/router.svelte.ts';
+  import { say } from '../lib/toast.ts';
+  import { ui, openShow, RM, wait, clamp } from '../lib/ui.svelte.ts';
+  import { episodes, key, today } from '../../shared/progress.mjs';
+  import Poster from './Poster.svelte';
+  import Logos from './Logos.svelte';
+
+  let { active }: { active: boolean } = $props();
+
+  type EpFace = { kind: 'ep'; s: number; e: number; title: string; rt: number; left: number; prog: string[]; fresh: boolean };
+  type CredFace = { kind: 'cred'; season: number; count: number; minutes: number; next: string };
+  type Face = EpFace | CredFace;
+
+  let busy = $state(false);
+  let frozen = $state<number[] | null>(null);
+  let fronts = $state<Record<number, Face>>({});
+  let backs = $state<Record<number, Face>>({});
+  const els: Record<number, HTMLElement> = {};
+
+  const order = $derived(frozen ?? deckOrder());
+  const top = $derived(order.slice(0, 4));
+  const total = $derived(order.length);
+  const catchUp = $derived(order.reduce((m, id) => m + minutesLeft(id), 0));
+  const soon = $derived(comingUp(10));
+  const empty = $derived(Object.keys(lib.entries).length === 0);
+  // Shows on her list she hasn't started: Up next waits for their first tick.
+  const unstarted = $derived(Object.keys(lib.entries).filter((id) => lib.progress(Number(id)).list === 'want').length);
+
+  function seasonEps(id: number, s: number) {
+    return episodes(lib.shows[id], { specials: true }).filter((ep) => ep.s === s);
+  }
+
+  function faceFor(id: number): EpFace | null {
+    const show = lib.shows[id];
+    const p = lib.progress(id);
+    const ep = p.next;
+    if (!show || !ep) return null;
+    const seen = lib.seen(id);
+    const season = seasonEps(id, ep.s);
+    const left = season.filter((x) => x.air && x.air <= lib.day && !seen.has(key(x.s, x.e))).length;
+    const touched = lib.entry(id)?.touched ?? 0;
+    return {
+      kind: 'ep',
+      s: ep.s,
+      e: ep.e,
+      title: ep.title,
+      rt: ep.runtime ?? show.runtime ?? 45,
+      left,
+      prog: season.slice(0, 60).map((x) => (seen.has(key(x.s, x.e)) ? 'on' : x.air && x.air <= lib.day ? '' : 'fut') + (x === ep || (x.s === ep.s && x.e === ep.e) ? ' cur' : '')),
+      // New: out in the last week, and out since she last ticked something of this show.
+      fresh: !!ep.air && ep.air <= lib.day && daysAgo(ep.air) <= 7 && (!touched || ep.air >= today(touched)),
+    };
+  }
+
+  function daysAgo(day: string) {
+    return Math.round((new Date(`${lib.day}T12:00:00`).getTime() - new Date(`${day}T12:00:00`).getTime()) / 864e5);
+  }
+
+  function credits(id: number, s: number): CredFace {
+    const show = lib.shows[id];
+    const season = seasonEps(id, s);
+    const p = lib.progress(id);
+    let next = t('cred.next.none');
+    if (p.next) next = t('cred.next.season', { s: p.next.s });
+    else if (p.upcoming?.air) next = p.upcoming.e === 1 ? t('cred.next.newseason', { s: p.upcoming.s, day: fmtWhen(p.upcoming.air, lib.day) }) : t('cred.next.ep', { e: p.upcoming.e, day: fmtWhen(p.upcoming.air, lib.day) });
+    return { kind: 'cred', season: s, count: season.length, minutes: season.reduce((m, x) => m + (x.runtime ?? show.runtime ?? 45), 0), next };
+  }
+
+  // The glow follows the top card (or her most recent show).
+  $effect(() => {
+    if (!active) return;
+    const id = top[0] ?? Object.values(lib.entries).sort((a, b) => b.touched - a.touched)[0]?.show;
+    const show = id !== undefined ? lib.shows[id] : undefined;
+    if (!show) return;
+    ui.glow = glowNow(show);
+    let gone = false;
+    glow(show).then((g) => !gone && (ui.glow = g));
+    return () => (gone = true);
+  });
+
+  const T3 = (deg: number) => `translate(0px, 0px) rotate(0deg) rotateY(${deg}deg)`;
+  const turn = (card: HTMLElement, from: string, deg: number) =>
+    card.animate([{ transform: from }, { transform: T3(deg) }], { duration: RM() ? 1 : 760, easing: 'cubic-bezier(.25,1.25,.45,1)', fill: 'forwards' }).finished;
+  const fly = (card: HTMLElement, dir: number) =>
+    card.animate(
+      [
+        { transform: card.style.transform || T3(0), opacity: 1 },
+        { transform: `translate(${dir * 520}px, -50px) rotate(${dir * 26}deg) rotateY(0deg)`, opacity: 0 },
+      ],
+      { duration: RM() ? 1 : 420, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' },
+    ).finished;
+
+  async function watched(id: number) {
+    const card = els[id];
+    const show = lib.shows[id];
+    const p = lib.progress(id);
+    const ep = p.next;
+    if (!card || !show || !ep || busy) return;
+    busy = true;
+    frozen = order.slice();
+    fronts[id] = faceFor(id)!;
+    const run = lib.entry(id)?.run ?? 0;
+    lib.apply({ t: 'tick', show: id, run, eps: [[ep.s, ep.e]], day: lib.day, at: Date.now() });
+    const after = lib.progress(id);
+    const seen = lib.seen(id);
+    const done = seasonEps(id, ep.s).every((x) => seen.has(key(x.s, x.e)) || !x.air || x.air > lib.day) && !seasonEps(id, ep.s).some((x) => !x.air || x.air > lib.day);
+    const from = card.style.transform ? `${card.style.transform} rotateY(0deg)` : T3(0);
+    card.style.setProperty('--ok-o', '1');
+    card.style.setProperty('--no-o', '0');
+    card.style.transition = 'none';
+    try {
+      if (done) {
+        backs[id] = credits(id, ep.s);
+        await settle();
+        await turn(card, from, 180);
+        await wait(RM() ? 900 : 2800);
+        if (after.next) {
+          fronts[id] = faceFor(id)!;
+          await settle();
+          await turn(card, T3(180), 360);
+        } else await fly(card, 1);
+      } else if (after.next) {
+        backs[id] = faceFor(id)!;
+        await settle();
+        await turn(card, from, 180);
+        fronts[id] = faceFor(id)!;
+        await settle();
+      } else await fly(card, 1);
+    } finally {
+      card.getAnimations().forEach((a) => a.cancel());
+      card.style.transform = '';
+      card.style.transition = '';
+      card.style.setProperty('--ok-o', '0');
+      delete fronts[id];
+      delete backs[id];
+      frozen = null;
+      busy = false;
+    }
+    const message = done
+      ? t('toast.season', { n: ep.s, title: show.title })
+      : after.next
+        ? t('toast.watched', { code: code(ep.s, ep.e), title: show.title })
+        : after.upcoming?.air
+          ? t('toast.caught.next', { title: show.title, day: fmtWhen(after.upcoming.air, lib.day) })
+          : t('toast.caught', { title: show.title });
+    say(message, () => lib.apply({ t: 'untick', show: id, run, eps: [[ep.s, ep.e]] }));
+  }
+
+  async function later(id: number) {
+    const card = els[id];
+    if (!card || busy) return;
+    busy = true;
+    frozen = order.slice();
+    card.style.setProperty('--no-o', '0');
+    try {
+      await fly(card, -1);
+    } finally {
+      lib.sendBack(id);
+      card.getAnimations().forEach((a) => a.cancel());
+      card.style.transform = '';
+      frozen = null;
+      busy = false;
+    }
+    if (order.length > 1) say(t('toast.back', { title: lib.shows[id]?.title ?? '' }));
+  }
+
+  // ----- dragging the top card -----
+  let drag: { card: HTMLElement; id: number; x0: number; y0: number; dx: number; moved: boolean; pointer: number; hist: [number, number][] } | null = null;
+
+  function down(e: PointerEvent) {
+    const card = (e.target as Element).closest<HTMLElement>('.card[data-top]');
+    if (!card || busy || e.button > 0) return;
+    // Android's back gesture starts at the screen's edge: leave it alone.
+    if (e.clientX < 24 || e.clientX > innerWidth - 24) return;
+    drag = { card, id: Number(card.dataset.id), x0: e.clientX, y0: e.clientY, dx: 0, moved: false, pointer: e.pointerId, hist: [[performance.now(), 0]] };
+    card.setPointerCapture(e.pointerId);
+    card.style.transition = 'none';
+  }
+  function move(e: PointerEvent) {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    const dx = e.clientX - drag.x0;
+    const dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.hypot(dx, dy) > 6) {
+      // A mostly vertical move is the page scrolling.
+      if (Math.abs(dy) > Math.abs(dx)) {
+        drag.card.style.transition = '';
+        drag = null;
+        return;
+      }
+      drag.moved = true;
+    }
+    if (!drag.moved) return;
+    drag.dx = dx;
+    drag.hist.push([performance.now(), dx]);
+    if (drag.hist.length > 6) drag.hist.shift();
+    drag.card.style.transform = `translate(${dx}px, ${dy * 0.25}px) rotate(${dx * 0.06}deg)`;
+    drag.card.style.setProperty('--ok-o', String(clamp(dx / 110, 0, 1)));
+    drag.card.style.setProperty('--no-o', String(clamp(-dx / 110, 0, 1)));
+  }
+  function up(e: PointerEvent) {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    const d = drag;
+    drag = null;
+    const [t0, x0] = d.hist[0];
+    const v = (d.dx - x0) / Math.max(16, performance.now() - t0);
+    if (!d.moved) {
+      d.card.style.transition = '';
+      if (e.type === 'pointerup') openShow(d.id, d.card.querySelector('.face .poster'));
+      return;
+    }
+    if (d.dx > 100 || (v > 0.55 && d.dx > 30)) return void watched(d.id);
+    if (d.dx < -100 || (v < -0.55 && d.dx < -30)) return void later(d.id);
+    d.card.style.transition = '';
+    d.card.style.transform = '';
+    d.card.style.setProperty('--ok-o', '0');
+    d.card.style.setProperty('--no-o', '0');
+  }
+
+  function act(kind: 'watch' | 'later') {
+    const id = top[0];
+    const card = els[id];
+    if (!card || busy) return;
+    card.style.transition = 'none';
+    if (kind === 'watch') {
+      card.style.transform = 'translate(26px, -4px) rotate(2deg)';
+      card.style.setProperty('--ok-o', '0.6');
+      void watched(id);
+    } else {
+      card.style.transform = 'translate(-20px, -4px) rotate(-2deg)';
+      void later(id);
+    }
+  }
+
+  function onKey(e: KeyboardEvent, id: number) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openShow(id, els[id]?.querySelector('.face .poster'));
+    }
+  }
+
+  const back = $derived.by(() => {
+    if (order.length) return null;
+    const next = soon[0];
+    return next ? { title: lib.shows[next.id]?.title ?? '', day: fmtWhen(next.air, lib.day) } : null;
+  });
+</script>
+
+{#snippet epFace(id: number, f: EpFace)}
+  {@const show = lib.shows[id]}
+  {@const art = artOf(show)}
+  {@const mine = lib.onHers(show.providers)}
+  <Poster {show} titled={false} size="w500" eager />
+  <div class="stamp ok">{t('home.watched')}</div>
+  <div class="stamp no">{t('home.later')}</div>
+  <div class="meta">
+    <span class="prov">
+      {#if f.fresh}<span class="pill new">{t('card.new')}</span>{/if}
+      {#if mine.length}<Logos providers={mine} max={2} />{:else if show.providers?.flat?.length}<span class="pill">{show.providers.flat[0].name}</span>{/if}
+    </span>
+    <b class="st" class:up={art.font === 'archivo'} style={FONTS[art.font]}>{show.title}</b>
+    <span class="et"><b class="code">{code(f.s, f.e)}</b> {f.title}</span>
+    <span class="sm">{t('card.min', { m: f.rt })} · {f.left <= 1 ? t('card.last') : t('card.left', { n: f.left })}</span>
+    <span class="prog">{#each f.prog as c, i (i)}<i class={c}></i>{/each}</span>
+  </div>
+{/snippet}
+
+{#snippet credFace(id: number, f: CredFace)}
+  {@const show = lib.shows[id]}
+  <Poster {show} titled={false} size="w500" class="dim" />
+  <div class="cred">
+    <div class="roll">
+      <small>{show.title}</small>
+      <b>{t('cred.season', { n: f.season })}</b>
+      <b>{t('cred.complete')}</b>
+      <span>{t('cred.episodes', { n: f.count })}</span>
+      <span>{hm(f.minutes)}</span>
+      <small>{t('cred.next')}</small>
+      <span>{f.next}</span>
+    </div>
+  </div>
+{/snippet}
+
+<section class="view" aria-labelledby="home-h">
+  <header class="head">
+    <div>
+      <h1 id="home-h">{t('home.title')}</h1>
+      <p class="sub">{total ? t('home.sub', { n: total, time: hm(catchUp) }) : t('home.none')}</p>
+    </div>
+  </header>
+
+  {#if empty}
+    <ewo-empty heading={t('home.first')} rings>
+      {t('home.first.body')}
+      <ewo-button slot="actions" variant="primary" onclick={() => go('/search')}>{@html slot(I.search)}{t('home.first.find')}</ewo-button>
+    </ewo-empty>
+  {:else}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="deck" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+      {#each top as id, i (id)}
+        {@const show = lib.shows[id]}
+        {@const front = fronts[id] ?? faceFor(id)}
+        {#if show && front}
+          <div
+            class="card"
+            class:gone={i > 2}
+            data-id={id}
+            data-top={i === 0 ? '' : undefined}
+            style:--i={i}
+            style:--acc={artOf(show).ui}
+            style:z-index={10 - i}
+            aria-hidden={i ? 'true' : 'false'}
+            role="button"
+            tabindex={i === 0 ? 0 : -1}
+            aria-label={front.kind === 'ep' ? `${show.title}, ${code(front.s, front.e)} ${front.title}` : show.title}
+            onkeydown={(e) => onKey(e, id)}
+            bind:this={els[id]}
+            in:fade={{ duration: RM() ? 0 : 420 }}
+          >
+            <div class="face f">{#if front.kind === 'ep'}{@render epFace(id, front)}{:else}{@render credFace(id, front)}{/if}</div>
+            <div class="face b">
+              {#if backs[id]?.kind === 'ep'}{@render epFace(id, backs[id] as EpFace)}{:else if backs[id]?.kind === 'cred'}{@render credFace(id, backs[id] as CredFace)}{/if}
+            </div>
+          </div>
+        {/if}
+      {/each}
+      {#if !top.length}
+        <div class="deck-empty">
+          {#if unstarted && !Object.keys(lib.entries).some((id) => lib.progress(Number(id)).watched > 0)}
+            <ewo-empty heading={t('home.start')}>
+              {t('home.start.body')}
+              <ewo-button slot="actions" onclick={() => go('/library')}>{@html slot(I.grid)}{t('home.start.list')}</ewo-button>
+            </ewo-empty>
+          {:else}
+            <ewo-empty heading={t('home.caught')}>{back ? t('home.caught.back', back) : t('home.caught.find')}</ewo-empty>
+          {/if}
+        </div>
+      {/if}
+    </div>
+    {#if top.length}
+      <div class="acts">
+        <ewo-button size="lg" onclick={() => act('later')}>{@html slot(I.clock)}{t('home.later')}</ewo-button>
+        <ewo-button size="lg" variant="primary" onclick={() => act('watch')}>{@html slot(I.check)}{t('home.watched')}</ewo-button>
+      </div>
+    {/if}
+
+    <h2 class="h4">{t('home.coming')}</h2>
+    {#if soon.length}
+      <div class="strip">
+        {#each soon as item (item.id + ':' + item.s + ':' + item.e)}
+          {@const show = lib.shows[item.id]}
+          <a class="tile" href="/show/{item.id}" onclick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); openShow(item.id, e.currentTarget.querySelector('.poster')); }}>
+            <Poster {show} size="w185" />
+            <b>{fmtWhen(item.air, lib.day)}</b>
+            <small>{show.title}</small>
+            <small>{item.e === 1 ? t('card.season.starts', { s: item.s }) : code(item.s, item.e)}</small>
+          </a>
+        {/each}
+      </div>
+    {:else}
+      <p class="none">{t('home.coming.none')}</p>
+    {/if}
+  {/if}
+</section>
