@@ -1,6 +1,7 @@
 <script lang="ts">
   // What Seriatim keeps, in plain words, in both languages (short enough to sit in the component).
   import { locale, t } from '../lib/i18n.svelte.ts';
+  import Credits from './Credits.svelte';
   import { back } from '../lib/router.svelte.ts';
   import { I } from '../lib/icons.ts';
 
@@ -41,5 +42,5 @@
     <h2>Deleting</h2>
     <p>Under You › Account you delete your account and everything in it, at once. Devices that don't come back for a year are forgotten. The server's backups are overwritten after a week.</p>
   {/if}
-  <p class="fine">{t('me.credits')}</p>
+  <Credits />
 </main>

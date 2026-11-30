@@ -93,9 +93,9 @@ Secrets are the stack's variables in Portainer.
 | `SERIATIM_CENSUS` | off | Census's ingest origin (`http://census:4901` on the `ewolution` network). |
 | `DASHBOARD_URL` | off | Dashboard's apps' port (`http://dashboard:8081`): the family's language for a device that hasn't picked one. |
 
-TMDB's terms ask for their notice where the data is shown (the You tab and the privacy page carry
-it) and their logo; JustWatch is credited beside the watch providers. The logo goes in before the
-token is set.
+TMDB's terms ask for their logo and their notice where the data is shown: the You tab and the
+privacy page carry both (`src/components/Credits.svelte`; the logo is TMDB's approved "Primary
+short", unaltered, in `src/assets/`). JustWatch is credited beside the watch providers.
 
 ## Project layout
 

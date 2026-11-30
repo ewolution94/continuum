@@ -3,6 +3,7 @@
   // device, the recovery code, invites, where she's signed in. A guest sees how to sign in instead.
   import { lib, type Provider } from '../lib/library.svelte.ts';
   import { fmtDay, fmtMonth, hm, languagePick, locale, num, setLanguage, t, type Pick } from '../lib/i18n.svelte.ts';
+  import Credits from './Credits.svelte';
   import { get, post, ApiError } from '../lib/api.ts';
   import { stats } from '../lib/stats.ts';
   import { register, signIn, supported, Cancelled } from '../lib/passkeys.ts';
@@ -329,7 +330,7 @@
     </div>
   {/if}
 
-  <p class="fine">{t('me.credits')}</p>
+  <Credits />
   <div class="links"><a href="/privacy" onclick={nav}>{t('me.privacy')}</a><span>{locale() === 'de' ? 'Sprache' : 'Language'}: {locale().toUpperCase()}</span></div>
 </section>
 
