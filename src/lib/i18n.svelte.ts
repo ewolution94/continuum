@@ -89,8 +89,16 @@ const dayOf = (day: string) => {
   return new Date(y, m - 1, d);
 };
 
-/** "Mon 3 Dec" / "Mo., 3. Dez." */
-export const fmtDay = (day: string) => dayOf(day).toLocaleDateString(locale() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+/** A day in a year other than this one: its year goes with it, or 2017's episodes read as this year's. */
+const otherYear = (d: Date) => d.getFullYear() !== new Date().getFullYear();
+
+/** "Mon 3 Dec" / "Mo., 3. Dez."; from another year "Fri 1 Dec 2017". */
+export const fmtDay = (day: string) => {
+  const d = dayOf(day);
+  // The year appended, not Intl's year option: en-GB would also put a comma after the weekday.
+  const out = d.toLocaleDateString(locale() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return otherYear(d) ? `${out} ${d.getFullYear()}` : out;
+};
 
 /** "3 Dec 2026" */
 export const fmtDate = (day: string) => dayOf(day).toLocaleDateString(locale() === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -107,16 +115,17 @@ export function fmtWhen(day: string, today: string) {
   return fmtDay(day);
 }
 
-/** The agenda's day: "Fri" over "4 Dec" this week, "11 Dec" over "Fri" further out. */
+/** The agenda's day: "Fri" over "4 Dec" this week, "11 Dec" over "Fri" further out; the year under it when it's another. */
 export function fmtAgenda(day: string, today: string): [string, string] {
   const d = dayOf(day);
   const diff = Math.round((d.getTime() - dayOf(today).getTime()) / 864e5);
   const loc = locale() === 'de' ? 'de-DE' : 'en-GB';
   const wd = d.toLocaleDateString(loc, { weekday: 'short' });
   const dm = d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
+  const yr = otherYear(d) ? ` ${d.getFullYear()}` : '';
   if (diff === 0) return [t('when.today'), dm];
-  if (diff === 1) return [t('when.tomorrow'), dm];
-  return diff < 7 ? [wd, dm] : [dm, wd];
+  if (diff === 1) return [t('when.tomorrow'), dm + yr];
+  return diff < 7 ? [wd, dm + yr] : [dm, wd + yr];
 }
 
 /** Minutes as "2 h 10 min". */
