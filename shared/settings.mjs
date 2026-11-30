@@ -2,7 +2,7 @@
 // the device) and on the server (an account keeps them with the library, so every device agrees).
 
 /** @typedef {{ services: number[], summaries: boolean, stills: boolean, specials: boolean,
- *   ratings: boolean, similar: boolean, view: 'posters' | 'index', push: boolean, lang: 'de' | 'en' }} Settings */
+ *   ratings: boolean, similar: boolean, watchTime: boolean, view: 'posters' | 'index', push: boolean, lang: 'de' | 'en' }} Settings */
 
 /** @type {Settings} */
 export const DEFAULTS = Object.freeze({
@@ -18,6 +18,9 @@ export const DEFAULTS = Object.freeze({
   ratings: false,
   /** "More like this" on a show's page. */
   similar: true,
+  /** The time she has spent watching: hours in You, the library and the credits. Off for whoever would
+   *  rather not know (a friend, 2026-12-01); the time still to go shows either way. */
+  watchTime: true,
   /** Library and search: posters, or the index (C's list). */
   view: 'posters',
   /** The morning notification, for every show that isn't quiet. */
@@ -26,7 +29,7 @@ export const DEFAULTS = Object.freeze({
   lang: 'de',
 });
 
-const BOOLEANS = ['summaries', 'stills', 'specials', 'ratings', 'similar', 'push'];
+const BOOLEANS = ['summaries', 'stills', 'specials', 'ratings', 'similar', 'watchTime', 'push'];
 
 /**
  * The settings from `input` laid over `base`: known keys only, each of the right type.

@@ -90,7 +90,7 @@
   <header class="head">
     <div>
       <h1 id="lib-h">{t('lib.title')}</h1>
-      <p class="sub">{t('lib.sub', { n: shows.length, time: hm(watched) })}</p>
+      <p class="sub">{lib.settings.watchTime ? t('lib.sub', { n: shows.length, time: hm(watched) }) : t('lib.sub.plain', { n: shows.length })}</p>
     </div>
     {#if shows.length}
       <div class="head-acts">

@@ -92,12 +92,13 @@ const dayOf = (day: string) => {
 /** A day in a year other than this one: its year goes with it, or 2017's episodes read as this year's. */
 const otherYear = (d: Date) => d.getFullYear() !== new Date().getFullYear();
 
-/** "Mon 3 Dec" / "Mo., 3. Dez."; from another year "Fri 1 Dec 2017". */
-export const fmtDay = (day: string) => {
+/** "Mon 3 Dec" / "Mo., 3. Dez."; from another year "Fri 1 Dec 2017". With `year`, always the year:
+ *  a show's episode list, where "Mon 5 Jan" beside "Fri 1 Dec 2017" left her guessing (a friend, 2026-12-01). */
+export const fmtDay = (day: string, year = false) => {
   const d = dayOf(day);
   // The year appended, not Intl's year option: en-GB would also put a comma after the weekday.
   const out = d.toLocaleDateString(locale() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  return otherYear(d) ? `${out} ${d.getFullYear()}` : out;
+  return year || otherYear(d) ? `${out} ${d.getFullYear()}` : out;
 };
 
 /** "3 Dec 2026" */
@@ -105,14 +106,14 @@ export const fmtDate = (day: string) => dayOf(day).toLocaleDateString(locale() =
 
 export const fmtMonth = (day: string) => dayOf(day).toLocaleDateString(locale() === 'de' ? 'de-DE' : 'en-GB', { month: 'short' });
 
-/** A day relative to today when it's close: Today, Tomorrow, in 3 days; else the date. */
-export function fmtWhen(day: string, today: string) {
+/** A day relative to today when it's close: Today, Tomorrow, in 3 days; else the date (`year` as in fmtDay). */
+export function fmtWhen(day: string, today: string, year = false) {
   const diff = Math.round((dayOf(day).getTime() - dayOf(today).getTime()) / 864e5);
   if (diff === 0) return t('when.today');
   if (diff === 1) return t('when.tomorrow');
   if (diff === -1) return t('when.yesterday');
   if (diff > 1 && diff < 7) return dayOf(day).toLocaleDateString(locale() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'long' });
-  return fmtDay(day);
+  return fmtDay(day, year);
 }
 
 /** The agenda's day: "Fri" over "4 Dec" this week, "11 Dec" over "Fri" further out; the year under it when it's another. */

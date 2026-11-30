@@ -75,7 +75,9 @@
   });
   let picking = $state(false);
   let pickDay = $state('');
-  let credits = $state<{ s: number; count: number; minutes: number } | null>(null);
+  // The credits: two big lines ("Season 2" "complete", or "Everything" "caught up"), then the count.
+  let credits = $state<{ lines: [string, string]; count: number; minutes: number } | null>(null);
+  let credTimer = 0;
 
   // Bound in whichever layout is showing (the phone's, or the wide one beside the rail).
   let scroller = $state<HTMLElement>(null!);
@@ -272,14 +274,20 @@
     return null;
   }
 
-  function rollCredits(s: { n: number; eps: unknown[][] }) {
-    const minutes = (s.eps as [number, string, string | null, number | null][]).reduce((m, ep) => m + (ep[3] ?? show?.runtime ?? 45), 0);
-    credits = { s: s.n, count: s.eps.length, minutes };
-    scroller.scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' });
-    setTimeout(() => (credits = null), RM() ? 1200 : 3200);
+  // Where she is: no scroll back up to the poster, so the next season is still under her thumb (a
+  // friend, 2026-12-01: after Mark season she had to scroll down again for the next one).
+  function roll(lines: [string, string], count: number, minutes: number) {
+    clearTimeout(credTimer);
+    credits = { lines, count, minutes };
+    credTimer = window.setTimeout(() => (credits = null), RM() ? 1200 : 3200);
   }
 
-  function tick(list: [number, number][], day = lib.day, message?: string) {
+  function rollCredits(s: { n: number; eps: unknown[][] }) {
+    const minutes = (s.eps as [number, string, string | null, number | null][]).reduce((m, ep) => m + (ep[3] ?? show?.runtime ?? 45), 0);
+    roll([t('cred.season', { n: s.n }), t('cred.complete')], s.eps.length, minutes);
+  }
+
+  function tick(list: [number, number][], day = lib.day, message?: string, everything = false) {
     if (!list.length || !show) return;
     // A show she hasn't added yet goes on her list with its first tick (the server does the same).
     const added = !inLib;
@@ -304,8 +312,13 @@
         gapTimer = window.setTimeout(() => (gap = null), 9000);
       }
     }
-    const done = finishes(before);
-    if (done) rollCredits(done);
+    if (everything) {
+      const out = all.filter((ep) => isAired(ep.air));
+      roll([t('cred.all'), t('cred.all.done')], out.length, out.reduce((m, ep) => m + (ep.runtime ?? show.runtime ?? 45), 0));
+    } else {
+      const done = finishes(before);
+      if (done) rollCredits(done);
+    }
     const title = show.title;
     const msg = added
       ? list.length === 1
@@ -342,6 +355,14 @@
     const allSeen = aired.length > 0 && aired.every((ep) => seen.has(key(current, ep[0])));
     if (allSeen) untick(aired.map((ep) => [current, ep[0]]));
     else tick(aired.filter((ep) => !seen.has(key(current, ep[0]))).map((ep) => [current, ep[0]]));
+  }
+
+  const airedHere = $derived(eps.filter((ep) => isAired(ep[2])));
+
+  // Every aired episode of every season, for a show she's caught up on (a friend, 2026-12-01).
+  const behind = $derived(all.filter((ep) => isAired(ep.air) && !seen.has(key(ep.s, ep.e))));
+  function markAll() {
+    tick(behind.map((ep) => [ep.s, ep.e]), lib.day, t('toast.all', { n: behind.length }), true);
   }
 
   // Tap: tick or untick. Hold: the menu (another day, everything up to here). Hold and drag: paint.
@@ -598,12 +619,16 @@
 
   <div class="sh">
     <span>{t('show.count', { n: eps.length, m: eps.filter((ep) => seen.has(key(current, ep[0]))).length })}</span>
-    {#if inLib}
-      {@const aired = eps.filter((ep) => isAired(ep[2]))}
-      <ewo-button size="sm" variant="quiet" disabled={!aired.length} onclick={markSeason}>
-        {aired.length && aired.every((ep) => seen.has(key(current, ep[0]))) ? t('show.unmark') : t('show.mark')}
+    <!-- Before she has added the show too: a tick adds it (tick()), and Mark all is how a show she has
+         caught up on elsewhere comes in. -->
+    <span class="sh-acts">
+      <ewo-button size="sm" variant="quiet" disabled={!airedHere.length} onclick={markSeason}>
+        {airedHere.length && airedHere.every((ep) => seen.has(key(current, ep[0]))) ? t('show.unmark') : t('show.mark')}
       </ewo-button>
-    {/if}
+      {#if seasons.filter((s) => s.n > 0).length > 1 && behind.length}
+        <ewo-button size="sm" variant="quiet" onclick={markAll}>{t('show.markall')}</ewo-button>
+      {/if}
+    </span>
   </div>
 
   {#if !ready}
@@ -633,7 +658,7 @@
         <span class="ett">
           <b>{ep[1] || code(current, ep[0])}</b>
           <small>
-            {#if day}<button class="when" onclick={() => openHold(current, ep[0])}>{t('show.ep.watched', { day: fmtDay(day) })}</button>{:else if fut}{ep[2] ? t('show.airs', { day: fmtWhen(ep[2], lib.day) }) : t('show.tba')}{:else}{t('show.ep.meta', { m: ep[3] ?? show.runtime ?? 45, day: fmtDay(ep[2]!) })}{/if}
+            {#if day}<button class="when" onclick={() => openHold(current, ep[0])}>{t('show.ep.watched', { day: fmtDay(day, true) })}</button>{:else if fut}{ep[2] ? t('show.airs', { day: fmtWhen(ep[2], lib.day, true) }) : t('show.tba')}{:else}{t('show.ep.meta', { m: ep[3] ?? show.runtime ?? 45, day: fmtDay(ep[2]!, true) })}{/if}
           </small>
           {#if ep[4]}
             {#if open}<p>{ep[4]}</p>{:else}<button class="reveal" onclick={() => (revealed = new Set(revealed).add(k))}>{seen.has(k) ? t('show.summary') : t('show.summary.hidden')}</button>{/if}
@@ -718,17 +743,20 @@
   {#if show.overview}<p class="blurb">{show.overview}</p>{:else if !ready}<div class="blurb" aria-hidden="true"><ewo-skeleton lines={3}></ewo-skeleton></div>{/if}
 {/snippet}
 
-{#snippet creditRoll()}
+{#snippet creditRoll(over = false)}
   {#if credits}
-    <div class="credov">
-      <div class="roll">
-        <small>{show?.title}</small>
-        <b>{t('cred.season', { n: credits.s })}</b>
-        <b>{t('cred.complete')}</b>
-        <span>{t('cred.episodes', { n: credits.count })}</span>
-        <span>{hm(credits.minutes)}</span>
+    <!-- Keyed: a second season marked while the first one's credits still roll starts them again. -->
+    {#key credits}
+      <div class="credov" class:over aria-hidden="true">
+        <div class="roll">
+          <small>{show?.title}</small>
+          <b>{credits.lines[0]}</b>
+          <b>{credits.lines[1]}</b>
+          <span>{t('cred.episodes', { n: credits.count })}</span>
+          {#if lib.settings.watchTime}<span>{hm(credits.minutes)}</span>{/if}
+        </div>
       </div>
-    </div>
+    {/key}
   {/if}
 {/snippet}
 
@@ -775,7 +803,6 @@
       <!-- Without its printed title: the page's own title sits where a poster has its name. -->
       {#if show}<Poster {show} size="w780" eager titled={false} {under} />{/if}
     </div>
-    {@render creditRoll()}
   </div>
 
   <div class="body">
@@ -791,6 +818,8 @@
       {@render extras()}
     {/if}
   </div>
+  <!-- On the phone over the screen where she is; on a wide screen over the poster, which stays in view. -->
+  {@render creditRoll(true)}
 </div>
 {/if}
 

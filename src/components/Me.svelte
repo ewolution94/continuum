@@ -152,7 +152,10 @@
     return '—';
   }
 
-  const max = $derived(Math.max(1, ...(s?.bars.map((b) => b.minutes) ?? [1])));
+  // With the time hidden, the months count episodes.
+  const tm = $derived(lib.settings.watchTime);
+  const barOf = (b: { minutes: number; episodes: number }) => (tm ? b.minutes : b.episodes);
+  const max = $derived(Math.max(1, ...(s?.bars.map(barOf) ?? [1])));
   const langs: [Pick, string][] = $derived([
     ['system', t('me.language.system')],
     ['de', 'Deutsch'],
@@ -204,14 +207,14 @@
   {#if s && s.episodes}
     <h2 class="h4">{t('me.stats')}</h2>
     <div class="nums">
-      <div class="num"><b>{s.minutes < 60 ? hm(s.minutes) : `${num(Math.floor(s.minutes / 60))} h`}</b><small>{t('stats.hours')}</small></div>
+      {#if tm}<div class="num"><b>{s.minutes < 60 ? hm(s.minutes) : `${num(Math.floor(s.minutes / 60))} h`}</b><small>{t('stats.hours')}</small></div>{/if}
       <div class="num"><b>{num(s.episodes)}</b><small>{t('stats.episodes')}</small></div>
       <div class="num"><b>{num(s.finished)}</b><small>{t('stats.finished')}</small></div>
     </div>
     <div class="panel">
-      <div class="kv"><b>{t('stats.year', { year: s.year })}</b><small>{hm(s.thisYear)}{#if s.streak > 1} · {t('stats.streak', { n: s.streak })}{/if}</small></div>
+      <div class="kv"><b>{t('stats.year', { year: s.year })}</b><small>{tm ? hm(s.thisYear) : t('cred.episodes', { n: s.yearEps })}{#if s.streak > 1} · {t('stats.streak', { n: s.streak })}{/if}</small></div>
       <div class="bars" aria-label={t('stats.month')}>
-        {#each s.bars as b (b.month)}<i style:height="{(b.minutes / max) * 100}%" title="{fmtMonth(b.month)}: {hm(b.minutes)}"></i>{/each}
+        {#each s.bars as b (b.month)}<i style:height="{(barOf(b) / max) * 100}%" title="{fmtMonth(b.month)}: {tm ? hm(b.minutes) : t('cred.episodes', { n: b.episodes })}"></i>{/each}
       </div>
       <div class="bars-l" aria-hidden="true">{#each s.bars as b (b.month)}<span>{fmtMonth(b.month).slice(0, 1)}</span>{/each}</div>
     </div>
@@ -223,7 +226,7 @@
           {#if show}
             <a class="tile" href="/show/{x.id}" onclick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); openShow(x.id, e.currentTarget.querySelector('.poster')); }}>
               <Poster {show} size="w185" />
-              <b>{hm(x.minutes)}</b>
+              <b>{tm ? hm(x.minutes) : t('cred.episodes', { n: x.episodes })}</b>
               <small>{show.title}</small>
             </a>
           {/if}
@@ -255,7 +258,7 @@
         <option value="index">{t('lib.view.index')}</option>
       </ewo-segmented>
     </div>
-    {#each [['summaries', 'me.summaries'], ['stills', 'me.stills'], ['specials', 'me.specials'], ['ratings', 'me.ratings'], ['similar', 'me.similar']] as [k, label] (k)}
+    {#each [['summaries', 'me.summaries'], ['stills', 'me.stills'], ['specials', 'me.specials'], ['ratings', 'me.ratings'], ['similar', 'me.similar'], ['watchTime', 'me.watchTime']] as [k, label] (k)}
       <ewo-switch row checked={lib.settings[k as 'summaries']} onchange={(e) => lib.setSettings({ [k]: e.detail.checked })}>{t(label as never)}</ewo-switch>
     {/each}
     <ewo-switch row checked={!!lib.me && push === 'on' && lib.settings.push} disabled={!lib.me || !lib.vapid || push === 'unsupported' || push === 'blocked'} onchange={(e) => togglePush(e.detail.checked)}>

@@ -8,6 +8,8 @@ test('settings keep only known keys of the right type', () => {
   assert.equal(out.view, 'index');
   assert.equal(out.lang, 'en');
   assert.equal(out.push, DEFAULTS.push);
+  assert.equal(out.watchTime, true);
+  assert.equal(cleanSettings({ watchTime: false }).watchTime, false);
   assert.equal('evil' in out, false);
   assert.deepEqual(out.services, [8, 337]);
 });

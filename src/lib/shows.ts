@@ -65,7 +65,8 @@ export function subLine(id: number): string {
       return t('sub.want', { n: p.aired, time: hm(minutesLeft(id)) });
     case 'finished': {
       const times = lib.timesWatched(id);
-      return times > 1 ? t('sub.times', { n: times }) : t('sub.finished', { time: hm(minutesSeen(id)) });
+      if (times > 1) return t('sub.times', { n: times });
+      return lib.settings.watchTime ? t('sub.finished', { time: hm(minutesSeen(id)) }) : t('sub.finished.plain');
     }
     case 'paused':
       return p.next ? t('sub.paused', { code: code(p.next.s, p.next.e) }) : t('list.paused');

@@ -373,7 +373,7 @@
       <b>{t('cred.season', { n: f.season })}</b>
       <b>{t('cred.complete')}</b>
       <span>{t('cred.episodes', { n: f.count })}</span>
-      <span>{hm(f.minutes)}</span>
+      {#if lib.settings.watchTime}<span>{hm(f.minutes)}</span>{/if}
       <small>{t('cred.next')}</small>
       <span>{f.next}</span>
     </div>

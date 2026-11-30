@@ -331,7 +331,10 @@ main.switching .topbar, main.switching .topbar span { transition: none; }
 /* A poster cut to the hero keeps its top: a poster's printed title is at its foot, under the page's. */
 .hero-in > .poster > img, .clone.in-page .poster > img { object-position: 50% 0; }
 .hero::after { content: ''; position: absolute; inset: auto 0 0; height: 62%; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
-.credov { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; overflow: hidden; text-align: center; background: rgb(6 6 8 / 0.6); }
+.credov { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; overflow: hidden; text-align: center; background: rgb(6 6 8 / 0.6); animation: credov 3.2s both; }
+/* On the phone: a band across the screen where she is; taps go through to the next season. */
+.credov.over { position: fixed; z-index: 25; pointer-events: none; background: linear-gradient(transparent, rgb(6 6 8 / 0.78) 30% 70%, transparent); }
+@keyframes credov { 0%, 100% { opacity: 0; } 8%, 90% { opacity: 1; } }
 .body { position: relative; z-index: 2; margin-top: -96px; padding: 0 20px calc(var(--nav-room) + 32px); max-width: 720px; margin-inline: auto; }
 .title { font-size: 40px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; overflow-wrap: anywhere; }
 .title.up { text-transform: uppercase; }
@@ -353,7 +356,8 @@ main.switching .topbar, main.switching .topbar span { transition: none; }
 .where-p.mine { color: #fff; font-weight: 600; }
 .where-p:not(.mine) { color: var(--ink2); }
 .credit { font-size: 11px; color: var(--ink3); }
-.sh { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 2px; font-size: 13px; color: var(--ink2); }
+.sh { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; margin: 14px 0 2px; font-size: 13px; color: var(--ink2); }
+.sh-acts { display: flex; margin-inline-start: auto; }
 .eps { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .ep { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .ep.has-still { grid-template-columns: 26px 96px minmax(0, 1fr) 44px; }
@@ -456,7 +460,8 @@ main.switching .topbar, main.switching .topbar span { transition: none; }
 .rows > *:last-child { border-bottom: 0; }
 .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .kv small { color: var(--ink2); font-size: 13px; }
-.nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+/* Three across, or two when the time watched stays hidden. */
+.nums { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
 .num { padding: 14px 12px; border-radius: 16px; background: rgb(255 255 255 / 0.05); }
 .num b { display: block; font-size: 24px; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .num small { font-size: 12px; color: var(--ink2); }
@@ -673,5 +678,6 @@ ewo-toaster { inset: auto 0 calc(var(--tabs) + 12px) 0; }
   .card, .ring .v, .amb { transition: none; }
   .poster.loading::before { animation: none; transform: none; background: none; }
   .roll { animation-duration: 0.01s; }
+  .credov { animation: none; }
   .still.develop img.shown, .still.develop::after, .ett .gap { animation: none; }
 }
