@@ -264,6 +264,9 @@
     </ewo-switch>
   </div>
 
+  <!-- Bugs and ideas, to Dashboard; shows nothing until /_f.js has defined it. -->
+  <div class="panel feedback"><ewo-feedback></ewo-feedback></div>
+
   {#if lib.me}
     <h2 class="h4">{t('me.account')}</h2>
     <div class="panel stack">

@@ -98,7 +98,7 @@ Secrets are the stack's variables in Portainer.
 | `CONTINUUM_ACCESS_AUD` | off | The AUD tag of the Access application on `/owner`. Off: the owner page is closed. |
 | `ACCESS_TEAM` | `ewolution.cloudflareaccess.com` | The Access team domain whose keys sign the token. |
 | `CONTINUUM_CENSUS` | off | Census's ingest origin (`http://census:4901` on the `ewolution` network). |
-| `DASHBOARD_URL` | off | Dashboard's apps' port (`http://dashboard:8081`): the family's language for a device that hasn't picked one. |
+| `DASHBOARD_URL` | off | Dashboard's apps' port (`http://dashboard:8081`): the family's language for a device that hasn't picked one, and where the Feedback button's reports go (`/_f.js`, `/_f`; without it the button doesn't show). |
 
 TMDB's terms ask for their logo and their notice where the data is shown: the You tab and the
 privacy page carry both (`src/components/Credits.svelte`; the logo is TMDB's approved "Primary

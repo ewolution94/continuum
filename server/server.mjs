@@ -1,7 +1,8 @@
 // Production server: the built page from ../dist, the API (api.mjs) and the owner's API (owner.mjs) on
 // a SQLite file (store.mjs), the catalogue from TMDB (catalog.mjs) with its pictures cached on the
-// volume, the morning notifications (push.mjs), the Census forwarder, and Dashboard's defaults in
-// the page (Folio's config-server; the manifest is public/ewo.config.json).
+// volume, the morning notifications (push.mjs), the Census forwarder, the feedback forwarder (to
+// Dashboard, feedback.mjs), and Dashboard's defaults in the page (Folio's config-server; the manifest
+// is public/ewo.config.json).
 //
 //   PORT=8080 HOST=0.0.0.0 CONTINUUM_DATA=./data node server/server.mjs
 //
@@ -14,6 +15,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createCensus } from './census.mjs';
+import { createFeedback } from './feedback.mjs';
 import { openStore } from './store.mjs';
 import { createCatalog } from './catalog.mjs';
 import { createApi } from './api.mjs';
@@ -94,6 +96,8 @@ else if (!access) console.warn('Cloudflare Access is not set up (CONTINUUM_ACCES
 const owner = createOwner({ store, auth: api.auth, check: devOwner ? async () => 'owner@localhost' : access ? (req) => access.check(req) : null });
 
 const census = createCensus({ target: env.CONTINUUM_CENSUS ?? '', site: 'continuum' });
+// The Feedback button in You: /_f.js and /_f relayed to Dashboard (without it, an empty script).
+const feedback = createFeedback({ target: env.DASHBOARD_URL ?? '', site: 'continuum' });
 const compressed = new Map();
 if (!catalog.live) console.warn('No TMDB_TOKEN: the catalogue is the demo shows.');
 if (!push.ready) console.warn('No VAPID keys: no notifications.');
@@ -251,6 +255,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (await census(req, res)) return;
+    if (await feedback(req, res)) return;
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (await owner.handle(req, res, url)) return;
     if (await api.handle(req, res, url)) return;
