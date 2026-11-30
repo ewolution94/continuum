@@ -13,7 +13,7 @@
   import { glow, glowNow } from '../lib/colour.ts';
   import { CK, I, slot } from '../lib/icons.ts';
   import { back, route, showOf } from '../lib/router.svelte.ts';
-  import { img, get } from '../lib/api.ts';
+  import { img, get, inLang } from '../lib/api.ts';
   import { say, oops } from '../lib/toast.ts';
   import { ui, openShow, RM, posterCopy, cornerOf } from '../lib/ui.svelte.ts';
   import { dayBefore, episodes, key, upTo } from '../../shared/progress.mjs';
@@ -43,6 +43,22 @@
   let season = $state<number | null>(null);
   const current = $derived(season ?? p?.next?.s ?? p?.upcoming?.s ?? seasons.find((s) => s.n > 0)?.n ?? seasons[0]?.n ?? 1);
   const eps = $derived(seasons.find((s) => s.n === current)?.eps ?? []);
+  // A season with pictures gives every episode a frame: sealed until it's watched (no spoilers), then
+  // its still develops in it. Developing: the ones ticked on this visit, with their place in the batch.
+  const framed = $derived(eps.some((ep) => ep[5]));
+  let developing = $state(new Map<string, number>());
+  // What the hold menu does, offered where it's needed: a tick past episodes not yet ticked offers to
+  // tick those too, for a few seconds; a watched episode's date opens the menu (another day, untick).
+  let gap = $state<{ k: string; list: [number, number][] } | null>(null);
+  let gapTimer = 0;
+  // Short enough for the row: the numbers when they're a run in this season ("Tick 3–4 too").
+  const gapLabel = $derived.by(() => {
+    if (!gap) return '';
+    const nums = gap.list.map(([, e]) => e);
+    const run = gap.list.every(([s]) => s === current) && nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+    if (!run) return t('show.gap', { n: nums.length });
+    return t('show.gap.range', { range: nums.length === 1 ? `${nums[0]}` : `${nums[0]}–${nums.at(-1)}` });
+  });
   const all = $derived(show ? episodes(show, { specials }) : []);
   const seenCount = $derived(all.filter((ep) => seen.has(key(ep.s, ep.e))).length);
 
@@ -51,7 +67,12 @@
   let revealed = $state(new Set<string>());
   // The summaries, stills and services come with the full copy; until then (or offline) the slim one.
   const ready = $derived(!!full || failed);
-  let hold = $state<{ s: number; e: number; title: string } | null>(null);
+  let hold = $state<{ s: number; e: number; title: string; on: boolean } | null>(null);
+  // The menu's episode, kept while the sheet slides away (as `asked` below).
+  let held = $state<{ s: number; e: number; title: string; on: boolean } | null>(null);
+  $effect.pre(() => {
+    if (hold) held = hold;
+  });
   let picking = $state(false);
   let pickDay = $state('');
   let credits = $state<{ s: number; count: number; minutes: number } | null>(null);
@@ -66,7 +87,9 @@
   // Measured below the poster only: what's there doesn't change with the poster's size.
   let winH = $state(900);
   let restH = $state(0);
-  const posterW = $derived(restH ? Math.max(150, Math.floor(((winH - 48 - 18 - restH) * 2) / 3)) : 0);
+  // The page's own height (under the top bar from 1440 px), else the window's.
+  let boxH = $state(0);
+  const posterW = $derived(restH ? Math.max(150, Math.floor((((boxH || winH) - 48 - 18 - restH) * 2) / 3)) : 0);
   // That column can still grow as the whole show loads, narrowing the poster: a flight under way
   // then heads for where the poster is now.
   let retarget: (() => void) | null = null;
@@ -148,7 +171,7 @@
       });
       setTimeout(done, 1500);
     }
-    if (!RM()) {
+    if (!RM() && !route.ua) {
       // The page's ground fades in under the flying poster (on a wide screen it has none: the glow
       // shows through, and the screen under it fades out instead); its text rises after it.
       if (!ui.wide) {
@@ -165,7 +188,7 @@
         scroller.querySelector('.sp-rest')?.animate(rise, risen);
       }
     }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !hold && !removing && back('/');
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !hold && !removing && !asking && back('/');
     addEventListener('keydown', onKey);
     return () => {
       removeEventListener('keydown', onKey);
@@ -182,7 +205,7 @@
    */
   const LEAVE = 280;
   function leave(node: Element) {
-    if (RM()) return { duration: 0 };
+    if (RM() || route.ua) return { duration: 0 };
     // Linear, so the page answers the tap at once (an ease-in barely moved for the first 100 ms).
     const out = { duration: LEAVE * 0.5, fill: 'forwards' as const };
     for (const part of node.children) {
@@ -210,11 +233,14 @@
   $effect(() => {
     if (!lib.settings.similar || !show) return;
     similarLoading = true;
-    get<{ results: typeof similar }>(`/api/similar/${id}`)
+    get<{ results: typeof similar }>(inLang(`/api/similar/${id}`))
       .then((r) => (similar = r.results))
       .catch(() => (similar = []))
       .finally(() => (similarLoading = false));
   });
+
+  /** What a sealed frame shows: a spark, for the picture waiting in it. */
+  const SPARK = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5z"/><path fill="currentColor" opacity=".6" d="M19 15.5c.2 1.6 1 2.4 2.5 2.5-1.6.2-2.3 1-2.5 2.5-.2-1.6-1-2.3-2.5-2.5 1.6-.2 2.3-1 2.5-2.5z"/></svg>';
 
   /** An episode's still comes in with a short fade instead of popping in (at once if it's in memory). */
   function fadeIn(el: HTMLImageElement) {
@@ -254,19 +280,47 @@
   }
 
   function tick(list: [number, number][], day = lib.day, message?: string) {
-    if (!list.length) return;
+    if (!list.length || !show) return;
+    // A show she hasn't added yet goes on her list with its first tick (the server does the same).
+    const added = !inLib;
+    if (added) {
+      lib.remember(show);
+      lib.apply({ t: 'add', show: id, at: Date.now() });
+    }
     const before = new Set(seen);
+    if (!lib.settings.stills) {
+      const next = new Map(developing);
+      list.forEach(([s, e], i) => next.set(key(s, e), Math.min(i, 12)));
+      developing = next;
+    }
     lib.apply({ t: 'tick', show: id, run, eps: list, day, at: Date.now() });
+    clearTimeout(gapTimer);
+    gap = null;
+    if (list.length === 1 && !message) {
+      const [s, e] = list[0];
+      const missing = upTo(show, seen, s, e, { specials }) as [number, number][];
+      if (missing.length) {
+        gap = { k: key(s, e), list: missing };
+        gapTimer = window.setTimeout(() => (gap = null), 9000);
+      }
+    }
     const done = finishes(before);
     if (done) rollCredits(done);
-    const msg =
-      message ??
-      (list.length === 1
-        ? day === lib.day
-          ? t('toast.ep', { code: code(list[0][0], list[0][1]) })
-          : t('toast.ep.day', { code: code(list[0][0], list[0][1]), day: fmtDay(day) })
-        : t('toast.marked', { n: list.length }));
-    say(msg, () => lib.apply({ t: 'untick', show: id, run, eps: list }));
+    const title = show.title;
+    const msg = added
+      ? list.length === 1
+        ? t('toast.added.ep', { title, code: code(list[0][0], list[0][1]) })
+        : t('toast.added.marked', { title, n: list.length })
+      : (message ??
+        (list.length === 1
+          ? day === lib.day
+            ? t('toast.ep', { code: code(list[0][0], list[0][1]) })
+            : t('toast.ep.day', { code: code(list[0][0], list[0][1]), day: fmtDay(day) })
+          : t('toast.marked', { n: list.length })));
+    say(msg, () => {
+      lib.apply({ t: 'untick', show: id, run, eps: list });
+      if (added) lib.apply({ t: 'remove', show: id });
+    });
   }
 
   function untick(list: [number, number][]) {
@@ -297,7 +351,7 @@
 
   function pdown(e: PointerEvent) {
     const ck = (e.target as Element).closest<HTMLButtonElement>('.ck');
-    if (!ck || ck.disabled || !inLib) return;
+    if (!ck || ck.disabled) return;
     const s = Number(ck.dataset.s);
     const ep = Number(ck.dataset.e);
     clearTimeout(press?.timer);
@@ -336,14 +390,7 @@
     paint = null;
     if (pt) {
       const keys = [...pt.keys.values()];
-      if (keys.length === 1) {
-        // Held, not dragged: the menu.
-        const ep = eps.find((x) => x[0] === st.e);
-        hold = { s: st.s, e: st.e, title: ep?.[1] ?? '' };
-        pickDay = dayBefore(lib.day);
-        picking = false;
-        return;
-      }
+      if (keys.length === 1) return openHold(st.s, st.e); // held, not dragged: the menu
       if (pt.on) tick(keys.filter(([s, ep]) => !seen.has(key(s, ep))));
       else untick(keys.filter(([s, ep]) => seen.has(key(s, ep))));
       return;
@@ -353,6 +400,20 @@
       else tick([[st.s, st.e]]);
     }
   }
+  function openHold(s: number, e: number) {
+    const ep = eps.find((x) => x[0] === e);
+    hold = { s, e, title: ep?.[1] ?? '', on: seen.has(key(s, e)) };
+    pickDay = dayBefore(lib.day);
+    picking = false;
+  }
+  function fillGap() {
+    const g = gap;
+    if (!g) return;
+    gap = null;
+    clearTimeout(gapTimer);
+    tick(g.list, lib.day, g.list.length > 1 ? t('toast.marked', { n: g.list.length }) : undefined);
+  }
+
   function keyTick(e: MouseEvent, s: number, ep: number) {
     // A keyboard's Enter or Space arrives as a click with no pointer.
     if ((e as PointerEvent).pointerType || e.detail) return;
@@ -379,7 +440,6 @@
     const h = hold;
     if (!h || !/^\d{4}-\d{2}-\d{2}$/.test(pickDay) || pickDay > lib.day) return;
     hold = null;
-    picking = false;
     tick([[h.s, h.e]], pickDay);
   }
 
@@ -421,6 +481,20 @@
   }
 
   let removing = $state(false);
+  // Drop and Again change the most at a tap, so they ask once first (Pause and Alerts just switch).
+  let asking = $state<null | 'drop' | 'again'>(null);
+  // What a sheet shows stays while it slides away: emptied at once, it left an empty sheet sliding
+  // down (2026-11-30).
+  let asked = $state<'drop' | 'again'>('drop');
+  $effect.pre(() => {
+    if (asking) asked = asking;
+  });
+  function confirmAsk() {
+    const kind = asking;
+    asking = null;
+    if (kind === 'drop') setState('dropped');
+    else if (kind === 'again') again();
+  }
   function remove() {
     removing = false;
     lib.apply({ t: 'remove', show: id });
@@ -484,8 +558,8 @@
     {/if}
     <div class="tools" role="group" aria-label={t('show.tools')}>
       <button class="tool" aria-pressed={entry?.state === 'paused'} onclick={() => toggleState('paused')}>{@html I.pause}<span>{t(entry?.state === 'paused' ? 'show.tool.paused' : 'show.tool.pause')}</span></button>
-      <button class="tool" aria-pressed={entry?.state === 'dropped'} onclick={() => toggleState('dropped')}>{@html I.x}<span>{t(entry?.state === 'dropped' ? 'show.tool.dropped' : 'show.tool.drop')}</span></button>
-      <button class="tool" disabled={seenCount === 0} title={t('show.tool.again.hint')} onclick={again}>{@html I.again}<span>{t('show.tool.again')}</span></button>
+      <button class="tool" aria-pressed={entry?.state === 'dropped'} onclick={() => (entry?.state === 'dropped' ? setState(null) : (asking = 'drop'))}>{@html I.x}<span>{t(entry?.state === 'dropped' ? 'show.tool.dropped' : 'show.tool.drop')}</span></button>
+      <button class="tool" disabled={seenCount === 0} title={t('show.tool.again.hint')} onclick={() => (asking = 'again')}>{@html I.again}<span>{t('show.tool.again')}</span></button>
       <!-- On is the default, so it isn't lit like a paused or dropped show: the bell and its word say it. -->
       <button class="tool plain" aria-pressed={!entry?.quiet} title={t('show.tool.alerts.hint')} onclick={alerts}>{@html entry?.quiet ? I.bellOff : I.bell}<span>{t(entry?.quiet ? 'show.tool.muted' : 'show.tool.alerts')}</span></button>
     </div>
@@ -548,16 +622,24 @@
       {@const day = lib.dayOf(id, current, ep[0], run)}
       {@const open = lib.settings.summaries || revealed.has(k)}
       {@const still = ep[5] && (lib.settings.stills || seen.has(k)) ? ep[5] : null}
-      <li class="ep" class:on class:fut class:held={paint?.keys.has(k)} class:pop={paint?.keys.has(k)} class:has-still={!!still}>
+      <li class="ep" class:on class:fut class:held={paint?.keys.has(k)} class:pop={paint?.keys.has(k)} class:has-still={framed}>
         <span class="en">{ep[0]}</span>
-        {#if still}<span class="still"><img src={img(still, 'w185')} alt="" loading="lazy" decoding="async" use:fadeIn /></span>{/if}
+        {#if framed}
+          <span class="still" class:develop={still && developing.has(k)} style:--d={developing.has(k) ? `${developing.get(k)! * 70}ms` : null}>
+            <span class="seal" aria-hidden="true">{@html SPARK}</span>
+            {#if still}<img src={img(still, 'w185')} alt="" loading="lazy" decoding="async" use:fadeIn />{/if}
+          </span>
+        {/if}
         <span class="ett">
           <b>{ep[1] || code(current, ep[0])}</b>
           <small>
-            {#if day}{t('show.ep.watched', { day: fmtDay(day) })}{:else if fut}{ep[2] ? t('show.airs', { day: fmtWhen(ep[2], lib.day) }) : t('show.tba')}{:else}{t('show.ep.meta', { m: ep[3] ?? show.runtime ?? 45, day: fmtDay(ep[2]!) })}{/if}
+            {#if day}<button class="when" onclick={() => openHold(current, ep[0])}>{t('show.ep.watched', { day: fmtDay(day) })}</button>{:else if fut}{ep[2] ? t('show.airs', { day: fmtWhen(ep[2], lib.day) }) : t('show.tba')}{:else}{t('show.ep.meta', { m: ep[3] ?? show.runtime ?? 45, day: fmtDay(ep[2]!) })}{/if}
           </small>
           {#if ep[4]}
             {#if open}<p>{ep[4]}</p>{:else}<button class="reveal" onclick={() => (revealed = new Set(revealed).add(k))}>{seen.has(k) ? t('show.summary') : t('show.summary.hidden')}</button>{/if}
+          {/if}
+          {#if gap?.k === k}
+            <button class="gap" onclick={fillGap}>{@html I.stack}{gapLabel}</button>
           {/if}
         </span>
         <button
@@ -567,14 +649,14 @@
           data-e={ep[0]}
           aria-label={t('show.ep.tick', { title: ep[1] || code(current, ep[0]) })}
           aria-pressed={on}
-          disabled={fut || !inLib}
+          disabled={fut}
           onclick={(e) => keyTick(e, current, ep[0])}>{@html CK}</button
         >
       </li>
     {/each}
   </ol>
   {/if}
-  <p class="tip">{inLib ? t('show.tip') : t('show.tip.add')}</p>
+  <p class="tip">{t('show.tip')}</p>
 {/snippet}
 
 {#snippet extras()}
@@ -655,7 +737,7 @@
 {#if ui.wide}
   <!-- A wide screen: the page opens beside the rail; the poster, where she is and where it streams
        stay put on the left while the episodes scroll on the right. -->
-  <div class="show wide" bind:this={scroller} style:--acc={acc} role="dialog" aria-modal="true" aria-label={show?.title ?? t('show.loading')} out:leave|global>
+  <div class="show wide" bind:this={scroller} bind:clientHeight={boxH} style:--acc={acc} role="dialog" aria-modal="true" aria-label={show?.title ?? t('show.loading')} out:leave|global>
     <div class="sp">
       <div class="sp-bar">
         <button class="round" aria-label={t('back')} onclick={() => back('/')}>{@html I.back}</button>
@@ -723,9 +805,20 @@
   </div>
 </ewo-sheet>
 
-<ewo-sheet open={!!hold} label={hold ? `${code(hold.s, hold.e)} · ${hold.title}` : ''} oncancel={() => (hold = null)} onclose={() => (hold = null)}>
-  <span slot="heading" class="sheet-h"><b>{hold ? `${code(hold.s, hold.e)}${hold.title ? ` · ${hold.title}` : ''}` : ''}</b><small>{t('hold.sub')}</small></span>
-  {#if hold}
+<ewo-sheet open={!!asking} label={t(`show.${asked}.title`, { title: show?.title ?? '' })} oncancel={() => (asking = null)} onclose={() => (asking = null)}>
+  <span slot="heading" class="sheet-h"><b>{t(`show.${asked}.title`, { title: show?.title ?? '' })}</b></span>
+  <div class="menu">
+    <p>{t(`show.${asked}.body`)}</p>
+    <div class="pair">
+      <ewo-button variant={asked === 'drop' ? 'danger' : 'primary'} stretch onclick={confirmAsk}>{@html slot(asked === 'drop' ? I.x : I.again)}{t(asked === 'drop' ? 'show.tool.drop' : 'show.again.go')}</ewo-button>
+      <ewo-button stretch onclick={() => (asking = null)}>{t('cancel')}</ewo-button>
+    </div>
+  </div>
+</ewo-sheet>
+
+<ewo-sheet open={!!hold} label={held ? `${code(held.s, held.e)} · ${held.title}` : ''} oncancel={() => (hold = null)} onclose={() => (hold = null)}>
+  <span slot="heading" class="sheet-h"><b>{held ? `${code(held.s, held.e)}${held.title ? ` · ${held.title}` : ''}` : ''}</b><small>{t('hold.sub')}</small></span>
+  {#if held}
     <div class="menu">
       {#if picking}
         <ewo-field type="date" label={t('hold.date.label')} value={pickDay} max={lib.day} onchange={(e) => (pickDay = e.detail.value)} oninput={(e) => (pickDay = e.detail.value)}></ewo-field>
@@ -735,7 +828,7 @@
         <button onclick={() => holdPick('yesterday')}>{@html I.clock}{t('hold.yesterday')}</button>
         <button onclick={() => holdPick('date')}>{@html I.cal}{t('hold.date')}</button>
         <button onclick={() => holdPick('upto')}>{@html I.stack}{t('hold.upto')}</button>
-        {#if seen.has(key(hold.s, hold.e))}<button class="danger" onclick={() => holdPick('off')}>{@html I.x}{t('hold.off')}</button>{/if}
+        {#if held.on}<button class="danger" onclick={() => holdPick('off')}>{@html I.x}{t('hold.off')}</button>{/if}
       {/if}
     </div>
   {/if}

@@ -1,6 +1,11 @@
 // The server's API (server/api.mjs). Every call is same-origin JSON; a POST says so in its
 // content-type, which the server insists on (a form on another site can't send it).
 
+import { locale } from './i18n.svelte.ts';
+
+/** A catalogue address in the page's language (titles, summaries, genres: German without it). */
+export const inLang = (path: string) => `${path}${path.includes('?') ? '&' : '?'}lang=${locale()}`;
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

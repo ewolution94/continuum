@@ -5,9 +5,13 @@
  * and the browser's back button close a show page like any other.
  */
 
-export const route = $state({ path: location.pathname, search: location.search });
+export const route = $state({ path: location.pathname, search: location.search, ua: false });
 
-addEventListener('popstate', () => {
+// `ua`: the browser has already animated this step itself (Safari's swipe from the edge slides in a
+// picture of the screen before): the page then changes at once, or a show page faded out over that
+// picture (the user's "faint showing of the previous show page", 2026-11-30).
+addEventListener('popstate', (e) => {
+  route.ua = !!(e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition;
   route.path = location.pathname;
   route.search = location.search;
 });
@@ -18,6 +22,7 @@ export function go(path: string, { replace = false } = {}) {
   if (replace) history.replaceState(history.state, '', path);
   else history.pushState({ inApp: true }, '', path);
   const url = new URL(path, location.origin);
+  route.ua = false;
   route.path = url.pathname;
   route.search = url.search;
 }

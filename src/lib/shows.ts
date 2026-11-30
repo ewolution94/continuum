@@ -1,27 +1,44 @@
 // Shows from the catalogue (the whole show, summaries and stills too, for its page), adding one to
 // the library, and the lines the lists say about a show.
 
-import { get } from './api.ts';
-import { code, fmtWhen, hm, t } from './i18n.svelte.ts';
+import { get, inLang } from './api.ts';
+import { code, fmtWhen, hm, locale, t } from './i18n.svelte.ts';
 import { lib, libraryShows, type Card, type Providers, type Show } from './library.svelte.ts';
 import { episodes } from '../../shared/progress.mjs';
 
-const full = new Map<number, Promise<Show>>();
+const full = new Map<string, Promise<Show>>();
 
 /** The whole show from the server, once per page visit (a refetch after an hour). */
 export function loadShow(id: number, { fresh = false } = {}): Promise<Show> {
-  let p = full.get(id);
+  const key = `${locale()}:${id}`;
+  let p = full.get(key);
   if (!p || fresh) {
-    p = get<{ show: Show; providers: Providers }>(`/api/show/${id}`).then(({ show, providers }) => {
+    p = get<{ show: Show; providers: Providers }>(inLang(`/api/show/${id}`)).then(({ show, providers }) => {
       const out = { ...show, providers };
       if (lib.has(id)) lib.remember(out);
       return out;
     });
-    full.set(id, p);
-    p.catch(() => full.delete(id));
-    setTimeout(() => full.get(id) === p && full.delete(id), 3_600_000);
+    full.set(key, p);
+    p.catch(() => full.delete(key));
+    setTimeout(() => full.get(key) === p && full.delete(key), 3_600_000);
   }
   return p;
+}
+
+/**
+ * Her shows' titles and summaries follow the language she reads in: an account's library comes again
+ * in it; a guest's copies are fetched again, one at a time (a newer call stops an older one).
+ */
+let relocalizing = 0;
+export async function relocalize(lang: string) {
+  const mine = ++relocalizing;
+  const stale = Object.values(lib.shows).filter((s) => !s.demo && s.id > 0 && (s.lang ?? 'de') !== lang);
+  if (!stale.length) return;
+  if (lib.me) return void lib.sync();
+  for (const show of stale) {
+    if (mine !== relocalizing) return;
+    await loadShow(show.id, { fresh: true }).catch(() => undefined);
+  }
 }
 
 /** Adds a show to her library (Want to watch, until she ticks something). */

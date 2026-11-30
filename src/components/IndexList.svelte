@@ -47,6 +47,8 @@
     return out;
   });
   const have = $derived(new Set(groups.map((g) => g.letter)));
+  // The letter rail only for a list worth jumping through; a short one takes the whole width.
+  const railed = $derived(sorted.length > 12 && !cols);
 
   function parts(title: string) {
     const q = query.trim();
@@ -70,7 +72,7 @@
   }
 </script>
 
-<div class="idx" class:cols bind:this={box}>
+<div class="idx" class:cols class:railed bind:this={box}>
   {#each groups as g (g.letter)}
     <h3 class="L" data-l={g.letter}>{g.letter}</h3>
     {#each g.items as c (c.id)}
@@ -93,7 +95,7 @@
     {/each}
   {/each}
 </div>
-{#if sorted.length > 12 && !cols}
+{#if railed}
   <div class="rail" aria-hidden="true" onpointerdown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); pick(e); }} onpointermove={(e) => (e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId) && pick(e)} onpointerup={() => (bubble = null)} onpointercancel={() => (bubble = null)}>
     {#each LETTERS as l (l)}<span class:off={!have.has(l)}>{l}</span>{/each}
   </div>

@@ -8,7 +8,7 @@
  * with 10,000 episodes doesn't become 10,000 proxies.
  */
 
-import { ApiError, get, post } from './api.ts';
+import { ApiError, get, inLang, post } from './api.ts';
 import { cleanSettings, DEFAULTS, type Settings } from '../../shared/settings.mjs';
 import { key as epKey, progress, today } from '../../shared/progress.mjs';
 
@@ -33,6 +33,8 @@ export type Show = {
   seasons: Season[];
   providers?: Providers;
   demo?: boolean;
+  /** The language its texts are in (the server's choice of what she reads). */
+  lang?: 'de' | 'en';
 };
 export type Card = { id: number; title: string; original?: string; year: number | null; poster: string | null; art: Art; overview?: string; genres: string[]; providers?: Providers };
 export type State = null | 'paused' | 'dropped';
@@ -348,7 +350,7 @@ class Library {
   }
 
   async #pull() {
-    const res = await fetch('/api/library', { credentials: 'same-origin', headers: this.#etag ? { 'if-none-match': this.#etag } : {} });
+    const res = await fetch(inLang('/api/library'), { credentials: 'same-origin', headers: this.#etag ? { 'if-none-match': this.#etag } : {} });
     if (res.status === 304) return;
     if (res.status === 401) throw new ApiError(401, 'sign in');
     if (!res.ok) throw new ApiError(res.status, res.statusText);

@@ -3,7 +3,7 @@
   import { route, nav, go, tabOf, showOf, type Tab } from './lib/router.svelte.ts';
   import { lib, libraryShows, type Provider } from './lib/library.svelte.ts';
   import { get } from './lib/api.ts';
-  import { deckOrder } from './lib/shows.ts';
+  import { deckOrder, relocalize } from './lib/shows.ts';
   import { t, locale } from './lib/i18n.svelte.ts';
   import { I } from './lib/icons.ts';
   import { ui, typing, RM } from './lib/ui.svelte.ts';
@@ -28,6 +28,12 @@
   $effect(() => {
     const lang = locale();
     if (lib.me && lib.settings.lang !== lang) untrack(() => lib.setSettings({ lang }));
+  });
+
+  // Titles and summaries in her language too (TMDB's English where it has one).
+  $effect(() => {
+    const lang = locale();
+    untrack(() => void relocalize(lang));
   });
 
   // Under a show page the tab it came from stays; an address the app doesn't know opens Up next.

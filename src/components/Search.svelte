@@ -4,7 +4,7 @@
   import { onMount } from 'svelte';
   import { lib, type Card } from '../lib/library.svelte.ts';
   import { t } from '../lib/i18n.svelte.ts';
-  import { get } from '../lib/api.ts';
+  import { get, inLang } from '../lib/api.ts';
   import { addShow } from '../lib/shows.ts';
   import { I } from '../lib/icons.ts';
   import { say, oops } from '../lib/toast.ts';
@@ -50,7 +50,7 @@
     timer = window.setTimeout(async () => {
       const mine = ++seq;
       try {
-        const r = await get<{ results: Card[] }>(`/api/search?q=${encodeURIComponent(query)}`);
+        const r = await get<{ results: Card[] }>(inLang(`/api/search?q=${encodeURIComponent(query)}`));
         if (mine !== seq) return;
         results = r.results;
         failed = false;
@@ -118,8 +118,10 @@
     <div class="head-acts"><ViewToggle /></div>
   </header>
   <div class="q">
-    <ewo-field bind:this={field} label={t('search.label')} nolabel type="search" placeholder={t('search.placeholder')} value={q} oninput={(e) => input(e.detail.value)} autocomplete="off">
+    <!-- Text with the search keyboard, not type="search": its own clear button stood beside ours. -->
+    <ewo-field bind:this={field} label={t('search.label')} nolabel inputmode="search" placeholder={t('search.placeholder')} value={q} oninput={(e) => input(e.detail.value)} autocomplete="off">
       <span slot="start" class="q-icon" aria-hidden="true">{@html I.search}</span>
+      {#if q}<button slot="end" class="clear" aria-label={t('search.clear')} onclick={() => (input(''), (field as HTMLElement | undefined)?.focus())}>{@html I.x}</button>{/if}
     </ewo-field>
   </div>
 

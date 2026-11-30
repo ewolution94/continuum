@@ -351,7 +351,9 @@
 <ewo-sheet open={servicesOpen} label={t('me.services.title')} oncancel={() => (servicesOpen = false)} onclose={() => (servicesOpen = false)}>
   <span slot="heading" class="sheet-h"><b>{t('me.services.title')}</b><small>{lib.settings.services.length ? t('me.services.count', { n: lib.settings.services.length }) : t('me.services.none.yet')}</small></span>
   <div class="stack">
-    <ewo-field label={t('me.services.filter')} nolabel type="search" placeholder={t('me.services.filter')} value={filter} oninput={(e) => (filter = e.detail.value)}></ewo-field>
+    <ewo-field label={t('me.services.filter')} nolabel inputmode="search" placeholder={t('me.services.filter')} value={filter} oninput={(e) => (filter = e.detail.value)}>
+      {#if filter}<button slot="end" class="clear" aria-label={t('search.clear')} onclick={() => (filter = '')}>{@html I.x}</button>{/if}
+    </ewo-field>
     <div class="svc">
       {#each listed.slice(0, 120) as p (p.id)}
         {@const on = lib.settings.services.includes(p.id)}

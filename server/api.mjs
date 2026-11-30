@@ -5,6 +5,7 @@
 //   GET  /api/search?q=                → { results: [card] }
 //   GET  /api/show/<id>                → { show, providers }          (the whole show, summaries too)
 //   GET  /api/similar/<id>             → { results: [card] }
+//   (these three and /api/library take ?lang=en for the English texts; German without it)
 //   GET  /api/providers                → { providers: [{ id, name, logo }] }   (Germany)
 //   GET  /api/suggest                  → { results: [card] }          (the demo shows, until TMDB is set)
 //
@@ -30,6 +31,10 @@ import { cleanName, createAuth, limiter } from './auth.mjs';
 import { cleanSettings } from '../shared/settings.mjs';
 import { today } from '../shared/progress.mjs';
 import { DEMO_IDS } from './demo.mjs';
+import { localize } from './catalog.mjs';
+
+/** The language a request asks for: `?lang=en`, else German (the catalogue's own). */
+const langOf = (url) => (url?.searchParams.get('lang') === 'en' ? 'en' : 'de');
 
 const BODY_LIMIT = 1_000_000;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -74,8 +79,8 @@ const isShowId = (n, demoIds) => Number.isInteger(n) && (n > 0 ? n < 1e8 : demoI
 const isRun = (n) => Number.isInteger(n) && n >= 0 && n < 100;
 
 /** The library's copy of a show: no summaries or stills, which only the show page needs. */
-function slim(row) {
-  const { overview, seasons, ...rest } = row.data;
+function slim(row, lang = 'de') {
+  const { overview, seasons, ...rest } = localize(row.data, lang);
   return {
     ...rest,
     seasons: (seasons ?? []).map((s) => ({ n: s.n, eps: s.eps.map((e) => e.slice(0, 4)) })),
@@ -129,24 +134,35 @@ export function createApi({ store, catalog, origin, vapid = null, now = Date.now
 
   // ----- the library -----
 
-  function library(req, res, user) {
+  function library(req, res, user, lang) {
     const epoch = store.meta('epoch') ?? '0';
+    const entries = store.entries(user.id);
+    // Shows kept before their English texts were kept get them now, in the background: the tag counts the
+    // ones still missing, so the next poll brings them in once they're there.
+    let missing = 0;
+    if (lang === 'en')
+      for (const entry of entries) {
+        const row = entry.show > 0 ? store.show(entry.show) : null;
+        if (catalog.untranslated(row)) {
+          missing++;
+          void catalog.translate(row);
+        }
+      }
     // The demo shows move with the calendar, so the day is part of the tag.
-    const etag = `"${user.version}.${epoch}.${today(now())}"`;
+    const etag = `"${user.version}.${epoch}.${today(now())}.${lang}${missing ? `.${missing}` : ''}"`;
     if (req.headers['if-none-match'] === etag) {
       res.writeHead(304, { etag, 'cache-control': 'private, no-cache' }).end();
       return;
     }
-    const entries = store.entries(user.id);
     const shows = {};
     for (const entry of entries) {
       if (entry.show < 0) {
         const demo = catalog.demoShow(entry.show);
-        if (demo) shows[entry.show] = slim(demo);
+        if (demo) shows[entry.show] = slim(demo, lang);
         continue;
       }
       const row = store.show(entry.show);
-      if (row?.data) shows[entry.show] = slim(row);
+      if (row?.data) shows[entry.show] = slim(row, lang);
     }
     json(res, 200, { me: meOf(user), version: user.version, shows, entries, ticks: store.ticks(user.id) }, { etag, 'cache-control': 'private, no-cache' });
   }
@@ -237,11 +253,11 @@ export function createApi({ store, catalog, origin, vapid = null, now = Date.now
 
   // ----- the catalogue -----
 
-  async function show(res, id) {
+  async function show(res, id, lang) {
     if (!isShowId(id, demoIds)) throw new HttpError(404, 'show');
-    const row = await catalog.ensure(id);
+    const row = await catalog.ensure(id, lang);
     if (!row?.data) throw new HttpError(404, 'show');
-    json(res, 200, { show: row.data, providers: row.providers ?? null }, { 'cache-control': 'private, max-age=300' });
+    json(res, 200, { show: localize(row.data, lang), providers: row.providers ?? null }, { 'cache-control': 'private, max-age=300' });
   }
 
   // ----- the routes -----
@@ -252,7 +268,7 @@ export function createApi({ store, catalog, origin, vapid = null, now = Date.now
       json(res, 200, { me: who ? meOf(who.user) : null, live: catalog.live, vapid });
     },
     'GET /api/search': async (req, res, url) => {
-      const results = await catalog.search(url.searchParams.get('q') ?? '');
+      const results = await catalog.search(url.searchParams.get('q') ?? '', langOf(url));
       json(res, 200, { results }, { 'cache-control': 'private, max-age=600' });
     },
     'GET /api/suggest': (req, res) => {
@@ -317,7 +333,7 @@ export function createApi({ store, catalog, origin, vapid = null, now = Date.now
       json(res, 200, { ok: true }, { 'set-cookie': auth.logout(who?.session) });
     },
 
-    'GET /api/library': (req, res) => library(req, res, signedIn(req).user),
+    'GET /api/library': (req, res, url) => library(req, res, signedIn(req).user, langOf(url)),
     'POST /api/ops': (req, res) => ops(req, res, signedIn(req).user),
 
     'GET /api/me': (req, res) => {
@@ -421,14 +437,14 @@ export function createApi({ store, catalog, origin, vapid = null, now = Date.now
         }
         let m = /^\/api\/show\/(-?\d{1,9})$/.exec(p);
         if (m && req.method === 'GET') {
-          await show(res, Number(m[1]));
+          await show(res, Number(m[1]), langOf(url));
           return true;
         }
         m = /^\/api\/similar\/(-?\d{1,9})$/.exec(p);
         if (m && req.method === 'GET') {
           const id = Number(m[1]);
           if (!isShowId(id, demoIds)) throw new HttpError(404, 'show');
-          json(res, 200, { results: await catalog.similar(id) }, { 'cache-control': 'private, max-age=3600' });
+          json(res, 200, { results: await catalog.similar(id, langOf(url)) }, { 'cache-control': 'private, max-age=3600' });
           return true;
         }
         throw new HttpError(404, 'not found');
