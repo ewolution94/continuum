@@ -38,7 +38,7 @@
       alt=""
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
-      class:in={loaded}
+      class:shown={loaded}
       onload={() => (loaded = true)}
       onerror={() => (failed = true)}
     />
