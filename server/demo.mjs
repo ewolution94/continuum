@@ -1,4 +1,4 @@
-// The demo catalogue: fourteen made-up shows (the ones from the sketches, plans/seriatim/looks.html),
+// The demo catalogue: fourteen made-up shows (the ones from the sketches, plans/continuum/looks.html),
 // served until TMDB's token is set, and always for their own ids. Their ids are negative, so they can
 // never meet a real TMDB id. Air dates move with the calendar: each season keeps its distance from
 // today that it had on 2026-11-30, so the demo always has something airing next week.

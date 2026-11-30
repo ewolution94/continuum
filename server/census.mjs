@@ -9,7 +9,7 @@
 // With no target configured (local runs), it answers with an empty beacon and accepts views
 // without sending them anywhere, so nothing fails in the console and nothing is counted.
 //
-// Seriatim's copy cuts the secret out of an invite or reset link (`/i/<code>` is counted as `/i`),
+// Continuum's copy cuts the secret out of an invite or reset link (`/i/<code>` is counted as `/i`),
 // and counts a show's page as `/show`, so Census never learns what anyone watches.
 
 const FORWARDED = ['user-agent', 'cf-connecting-ip', 'cf-ipcountry', 'sec-gpc', 'dnt', 'content-type', 'if-none-match'];

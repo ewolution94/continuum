@@ -1,7 +1,7 @@
 // The owner's API (/api/owner/*), for the page at /owner. Both sit behind Cloudflare Access, and the
 // token Access attaches is checked here too: a request that skipped Cloudflare (the LAN port) has
-// none and gets 403. Without SERIATIM_ACCESS_AUD the owner API is closed (503), except locally with
-// SERIATIM_OWNER_DEV=1.
+// none and gets 403. Without CONTINUUM_ACCESS_AUD the owner API is closed (503), except locally with
+// CONTINUUM_OWNER_DEV=1.
 //
 // The owner sees who has an account and the invites, and can make an invite, a reset link for
 // someone who lost every device, change how many invites someone has, or delete an account. Never

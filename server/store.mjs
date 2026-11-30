@@ -1,4 +1,4 @@
-// Everything Seriatim keeps: one SQLite file on the stack's /data volume (node:sqlite).
+// Everything Continuum keeps: one SQLite file on the stack's /data volume (node:sqlite).
 //
 //  - shows      the catalogue: every show someone tracks, as the page gets it (titles, seasons,
 //               episodes), with where it streams in Germany. Shows nobody tracks aren't kept.

@@ -52,8 +52,8 @@ export type Op =
 /** ticks[show][run]["s:e"] = the day it was watched. */
 export type Ticks = Record<number, Record<number, Record<string, string>>>;
 
-const KEY = 'seriatim:library';
-const QUEUE = 'seriatim:queue';
+const KEY = 'continuum:library';
+const QUEUE = 'continuum:queue';
 
 type Saved = {
   v: 1;

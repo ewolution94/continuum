@@ -1,4 +1,4 @@
-// Seriatim's API. Every route is under /api/.
+// Continuum's API. Every route is under /api/.
 //
 // For everyone (a guest keeps the library on the device until signing up):
 //   GET  /api/hello                    → { me, live, vapid }

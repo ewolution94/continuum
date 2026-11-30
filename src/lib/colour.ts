@@ -7,7 +7,7 @@ import { artOf } from './poster.ts';
 import type { Art } from './library.svelte.ts';
 
 export type Glow = { a1: string; a2: string };
-const KEY = 'seriatim:glow';
+const KEY = 'continuum:glow';
 let cache: Record<string, Glow> = {};
 try {
   cache = JSON.parse(localStorage.getItem(KEY) ?? '{}');

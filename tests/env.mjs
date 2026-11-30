@@ -10,7 +10,7 @@ import { createOwner } from '../server/owner.mjs';
 import { recoveryCode, sha, squash, token } from '../server/auth.mjs';
 
 export async function start({ owner = 'owner@example.com' } = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'seriatim-test-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'continuum-test-'));
   const clock = { now: Date.parse('2026-11-30T10:00:00+01:00') };
   const now = () => clock.now;
   const store = openStore(':memory:');

@@ -14,7 +14,7 @@ test('invite and reset secrets, and which show someone opened, never reach Censu
     });
   });
   await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
-  const census = createCensus({ target: `http://127.0.0.1:${upstream.address().port}`, site: 'seriatim' });
+  const census = createCensus({ target: `http://127.0.0.1:${upstream.address().port}`, site: 'continuum' });
   const app = http.createServer(async (req, res) => void ((await census(req, res)) || res.writeHead(404).end()));
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.address().port}`;
@@ -22,7 +22,7 @@ test('invite and reset secrets, and which show someone opened, never reach Censu
     assert.equal((await fetch(base + '/_e', { method: 'POST', body: JSON.stringify({ t: 'pv', p }) })).status, 204);
   }
   assert.deepEqual(seen.map((s) => s.body.p), ['/i', '/reset', '/show', '/library', '/']);
-  assert.ok(seen.every((s) => s.site === 'seriatim'));
+  assert.ok(seen.every((s) => s.site === 'continuum'));
   app.close();
   upstream.close();
 });

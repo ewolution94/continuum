@@ -17,7 +17,7 @@ const PORT = 7910;
 // (or TMDB with TMDB_TOKEN set), passkeys on localhost, the owner page open to everyone, and Census
 // counting nothing.
 function server(origin: string): Plugin {
-  const census = createCensus({ site: 'seriatim' });
+  const census = createCensus({ site: 'continuum' });
   type Handler = { handle(req: unknown, res: unknown, url: URL): Promise<boolean> };
   let handlers: Handler[] | null = null;
   const middleware = async (req: any, res: any, next: (error?: unknown) => void) => {
@@ -37,7 +37,7 @@ function server(origin: string): Plugin {
     }
   };
   return {
-    name: 'seriatim-server',
+    name: 'continuum-server',
     configureServer: (s) => void s.middlewares.use(middleware),
     configurePreviewServer: (s) => void s.middlewares.use(middleware),
   };

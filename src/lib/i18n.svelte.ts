@@ -10,7 +10,7 @@ import { STRINGS } from './strings.ts';
 export type Locale = 'en' | 'de';
 export type Pick = Locale | 'system';
 
-const KEY = 'seriatim:lang';
+const KEY = 'continuum:lang';
 
 function detect(): Locale {
   for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language]) {

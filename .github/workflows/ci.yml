@@ -43,11 +43,11 @@ jobs:
       - name: Smoke test the production server
         run: |
           base=http://127.0.0.1:7999
-          export SERIATIM_DATA=$(mktemp -d) SERIATIM_ORIGIN=$base
+          export CONTINUUM_DATA=$(mktemp -d) CONTINUUM_ORIGIN=$base
           PORT=7999 node server/server.mjs &
           server=$!
           for _ in $(seq 1 20); do curl -sf $base/healthz && break; sleep 0.5; done
-          curl -sf $base/ | grep -q '<title>Seriatim</title>'
+          curl -sf $base/ | grep -q '<title>Continuum</title>'
           node --input-type=module -e "
             const get = (p, h = {}) => fetch('$base' + p, { headers: h });
             const post = (p, b, h = {}) => fetch('$base' + p, { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(b) });
@@ -58,7 +58,7 @@ jobs:
             const { show } = await (await get('/api/show/' + id)).json();
             if (!show.seasons.length) throw new Error('show');
             const page = await (await get('/show/' + id)).text();
-            if (!page.includes('<title>' + show.title + ' · Seriatim</title>') || !page.includes('noindex')) throw new Error('show page');
+            if (!page.includes('<title>' + show.title + ' · Continuum</title>') || !page.includes('noindex')) throw new Error('show page');
             if ((await get('/api/library')).status !== 401) throw new Error('library without an account');
             if ((await post('/api/auth/recover', { code: 'AAAAA-AAAAA-AAAAA-AAAAA' })).status !== 404) throw new Error('recover');
             if ((await post('/api/auth/register/options', { invite: 'x'.repeat(22), name: 'Smoke' })).status !== 404) throw new Error('invite');
@@ -73,7 +73,7 @@ jobs:
           curl -sI $base/ | grep -i "content-security-policy" | grep -q "connect-src 'self'"
           curl -sI $base/ | grep -qi "cache-control: no-cache"
           curl -sf $base/robots.txt | grep -q 'Disallow: /'
-          curl -sf $base/manifest.webmanifest | grep -q '"name": "Seriatim"'
+          curl -sf $base/manifest.webmanifest | grep -q '"name": "Continuum"'
           curl -sfI $base/sw.js | grep -qi 'service-worker-allowed: /'
           curl -sf -o /dev/null $base/og.png
           curl -sf -o /dev/null $base/icons/apple-touch-icon.png
@@ -86,11 +86,11 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data 'code=x' $base/api/auth/recover)" = 415
           # Without Access the owner page is closed.
           test "$(curl -s -o /dev/null -w '%{http_code}' $base/api/owner)" = 503
-          # The Census forwarder is wired in; without SERIATIM_CENSUS it answers locally.
+          # The Census forwarder is wired in; without CONTINUUM_CENSUS it answers locally.
           test "$(curl -s -o /dev/null -w '%{http_code}' $base/_e.js)" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data '{}' $base/_e)" = 204
           # Without Dashboard: its values block in every page with the built-in ones, and the manifest.
           curl -sf $base/ | grep -q 'id="ewo-config"'
-          curl -sf $base/ewo.config.json | grep -q '"app": "seriatim"'
+          curl -sf $base/ewo.config.json | grep -q '"app": "continuum"'
           kill $server
           wait $server || true

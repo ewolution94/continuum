@@ -1,5 +1,5 @@
 // Posters drawn from a few motifs, for the demo shows and for any show TMDB has no poster for
-// (look A's sketch, plans/seriatim/looks.html). A string of SVG, put in the page with {@html}: every
+// (look A's sketch, plans/continuum/looks.html). A string of SVG, put in the page with {@html}: every
 // value in it comes from here or is escaped.
 
 import type { Art, Show } from './library.svelte.ts';

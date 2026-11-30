@@ -19,7 +19,7 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 FROM node:24-alpine
 WORKDIR /app
-ENV NODE_ENV=production PORT=8080 TZ=Europe/Berlin SERIATIM_DATA=/data
+ENV NODE_ENV=production PORT=8080 TZ=Europe/Berlin CONTINUUM_DATA=/data
 COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY server ./server
@@ -31,7 +31,7 @@ RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 USER node
 EXPOSE 8080
-# Every ~14 minutes at Seriatim's own slot, so no two containers line up (plans/nas-load.md).
+# Every ~14 minutes at Continuum's own slot, so no two containers line up (plans/nas-load.md).
 # Shell form so $PORT expands: the NAS stack runs on a different port than the default.
 HEALTHCHECK --interval=859s --timeout=10s --start-period=60s --retries=3 CMD wget -qO- "http://127.0.0.1:${PORT}/healthz" || exit 1
 CMD ["node", "server/server.mjs"]

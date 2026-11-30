@@ -1,7 +1,7 @@
-# Seriatim
+# Continuum
 
 The series you watch, one tick at a time. Phone first (Android and the iPhone alike), by invite.
-Live at [seriatim.ewolution.cloud](https://seriatim.ewolution.cloud).
+Live at [continuum.ewolution.cloud](https://continuum.ewolution.cloud).
 
 - **Up next as a deck of posters** (look A, "Marquee", dark only). The top card is the next
   episode of the show watched last, with its time and the season's ticks. Watched (or a swipe to the
@@ -62,7 +62,7 @@ random session tokens stored hashed. `server/push.mjs` writes the morning messag
 `server/access.mjs`): accounts, invites, reset links, never anyone's library.
 
 Nightly from 04:00 (Berlin) the server refreshes the catalogue, drops year-old sessions and expired
-codes, and writes a backup of the database (`/data/backups/seriatim-<weekday>.sqlite`, seven kept).
+codes, and writes a backup of the database (`/data/backups/continuum-<weekday>.sqlite`, seven kept).
 From 08:00 it sends the morning notifications, once a day.
 
 ## Run it
@@ -75,29 +75,29 @@ npm test            # unit tests: progress rules, settings, the API, the owner p
 npm run build && npm start   # the production server on :8080 (PORT to change it)
 ```
 
-Passkeys work on `localhost`. In the dev server the owner page is open; `SERIATIM_OWNER_DEV=1` opens
+Passkeys work on `localhost`. In the dev server the owner page is open; `CONTINUUM_OWNER_DEV=1` opens
 it in a local production server too. CI runs the type check, the unit tests, the build and a smoke
 test of the production server.
 
 ## Deploy (NAS)
 
-A push to `release` runs the checks (`ci.yml`) and publishes `ghcr.io/ewolution94/seriatim:latest`
+A push to `release` runs the checks (`ci.yml`) and publishes `ghcr.io/ewolution94/continuum:latest`
 (amd64 and arm64); the shared Watchtower deploys it. The stack is `deploy/portainer-stack.yml`, not
-`docker-compose.yml` (that one builds from source). Everything lives in the `seriatim-data` volume.
+`docker-compose.yml` (that one builds from source). Everything lives in the `continuum-data` volume.
 Secrets are the stack's variables in Portainer.
 
 | Variable | Default | What it does |
 |---|---|---|
 | `PORT` | `8080` | Where the server listens (the NAS stack sets its registry port). |
 | `HOST` | `0.0.0.0` | |
-| `SERIATIM_DATA` | `./data` (`/data` in the image) | The folder for `seriatim.sqlite`, the picture cache and the backups. |
-| `SERIATIM_ORIGIN` | `https://seriatim.ewolution.cloud` | The origin passkeys are bound to, and the one in invite links and link previews. |
+| `CONTINUUM_DATA` | `./data` (`/data` in the image) | The folder for `continuum.sqlite`, the picture cache and the backups. |
+| `CONTINUUM_ORIGIN` | `https://continuum.ewolution.cloud` | The origin passkeys are bound to, and the one in invite links and link previews. |
 | `TMDB_TOKEN` | off | TMDB's API read access token. Off: the demo shows. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | off | The push key pair (`npx web-push generate-vapid-keys`). Off: no notifications. |
 | `VAPID_SUBJECT` | the origin | A contact for the push services (`mailto:` or a URL). |
-| `SERIATIM_ACCESS_AUD` | off | The AUD tag of the Access application on `/owner`. Off: the owner page is closed. |
+| `CONTINUUM_ACCESS_AUD` | off | The AUD tag of the Access application on `/owner`. Off: the owner page is closed. |
 | `ACCESS_TEAM` | `ewolution.cloudflareaccess.com` | The Access team domain whose keys sign the token. |
-| `SERIATIM_CENSUS` | off | Census's ingest origin (`http://census:4901` on the `ewolution` network). |
+| `CONTINUUM_CENSUS` | off | Census's ingest origin (`http://census:4901` on the `ewolution` network). |
 | `DASHBOARD_URL` | off | Dashboard's apps' port (`http://dashboard:8081`): the family's language for a device that hasn't picked one. |
 
 TMDB's terms ask for their logo and their notice where the data is shown: the You tab and the
@@ -116,6 +116,6 @@ src/lib/             library (the device's copy and sync), shows, poster (drawn 
                      stats, ui, toast, census
 src/components/      Home (the deck), ShowPage, Library, Search, IndexList, Me, Join (invites and
                      resets), Owner, Privacy, Poster, Logos
-vendor/ewo/          Folio's tokens and elements (npm run vendor -- seriatim, in Folio)
+vendor/ewo/          Folio's tokens and elements (npm run vendor -- continuum, in Folio)
 tests/               node --test, over an in-memory store (tests/env.mjs)
 ```

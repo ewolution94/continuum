@@ -48,7 +48,7 @@ export function createPush({ store, catalog, publicKey, privateKey, subject, ori
       found.length === 1 && total === 1
         ? words.one(found[0].title, se(found[0].first.s, found[0].first.e))
         : words.many(total, found.map((f) => f.title).join(' · '));
-    return { title, body, url: found.length === 1 ? `/show/${found[0].id}` : '/', tag: `seriatim-${day}` };
+    return { title, body, url: found.length === 1 ? `/show/${found[0].id}` : '/', tag: `continuum-${day}` };
   }
 
   return {

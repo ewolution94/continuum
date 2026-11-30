@@ -1,4 +1,4 @@
-# The Seriatim stack Portainer runs on the NAS.
+# The Continuum stack Portainer runs on the NAS.
 #
 # This is deliberately NOT the repo's docker-compose.yml. That one carries `build: .`,
 # which would make Portainer compile the app on the NAS instead of pulling the image
@@ -12,9 +12,9 @@
 # Secrets are the stack's environment variables in Portainer, never values in this file.
 
 services:
-  seriatim:
-    image: ghcr.io/ewolution94/seriatim:latest
-    container_name: seriatim
+  continuum:
+    image: ghcr.io/ewolution94/continuum:latest
+    container_name: continuum
     restart: unless-stopped
     healthcheck:
       # Every ~14 minutes, each container on its own interval so they never line up (plans/nas-load.md).
@@ -36,14 +36,14 @@ services:
       - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
       - VAPID_SUBJECT=${VAPID_SUBJECT:-}
       # The owner page (/owner) sits behind Cloudflare Access; the app checks the token with this AUD tag.
-      - SERIATIM_ACCESS_AUD=${SERIATIM_ACCESS_AUD:-}
+      - CONTINUUM_ACCESS_AUD=${CONTINUUM_ACCESS_AUD:-}
       # Visit counts: /_e and /_e.js are forwarded to Census over the `ewolution` network.
       # Remove the line to stop counting; the page doesn't change either way.
-      - SERIATIM_CENSUS=http://census:4901
+      - CONTINUUM_CENSUS=http://census:4901
       - DASHBOARD_URL=http://dashboard:8081
     volumes:
       # Every account, library and tick (one SQLite file), and the poster cache. Keep it.
-      - seriatim-data:/data
+      - continuum-data:/data
     networks:
       # The shared network Census listens on. It must exist before this stack is created
       # (Portainer → Networks → `ewolution`).
@@ -54,7 +54,7 @@ services:
       - "com.centurylinklabs.watchtower.enable=true"
 
 volumes:
-  seriatim-data:
+  continuum-data:
 
 networks:
   ewolution:

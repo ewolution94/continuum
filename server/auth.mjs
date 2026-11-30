@@ -19,7 +19,7 @@ import {
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 
-export const COOKIE = 'seriatim';
+export const COOKIE = 'continuum';
 const YEAR = 365 * 86_400_000;
 const FLOW_MS = 2 * 60_000;
 export const INVITE_MS = 7 * 86_400_000;
@@ -175,7 +175,7 @@ export function createAuth({ store, origin, now = Date.now, invitesPerPerson = (
         data = { kind: 'register', mode: 'new', handle, name, invite: sha(input.invite) };
       }
       const options = await generateRegistrationOptions({
-        rpName: 'Seriatim',
+        rpName: 'Continuum',
         rpID,
         userName,
         userDisplayName: userName,

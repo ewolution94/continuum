@@ -35,11 +35,11 @@ function setup() {
 test('the morning after: one message for what came out yesterday, quiet shows left out', async () => {
   const { store, push, user, sent } = setup();
   const message = push.digest(store.user(user), DAY);
-  assert.deepEqual(message, { title: '3 neue Folgen', body: 'Night Ferry · Moor', url: '/', tag: 'seriatim-2026-11-30' });
+  assert.deepEqual(message, { title: '3 neue Folgen', body: 'Night Ferry · Moor', url: '/', tag: 'continuum-2026-11-30' });
   store.setSettings(user, { lang: 'en' });
   store.tick(user, 2, 1, 1, 0, DAY);
   store.tick(user, 2, 1, 2, 0, DAY);
-  assert.deepEqual(push.digest(store.user(user), DAY), { title: 'Night Ferry', body: 'New episode: S1 · E2', url: '/show/1', tag: 'seriatim-2026-11-30' });
+  assert.deepEqual(push.digest(store.user(user), DAY), { title: 'Night Ferry', body: 'New episode: S1 · E2', url: '/show/1', tag: 'continuum-2026-11-30' });
   assert.equal(await push.morning(DAY), 1);
   assert.equal(await push.morning(DAY), 0, 'once a day');
   assert.equal(sent.length, 1);

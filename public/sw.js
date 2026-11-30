@@ -2,7 +2,7 @@
  * The offline shell, the same pattern as Cantina's (cantina/public/sw.js), and the morning
  * notification (Web Push).
  *
- * Installed, Seriatim opens like an app: instantly, and without a signal. The library is the copy
+ * Installed, Continuum opens like an app: instantly, and without a signal. The library is the copy
  * this device keeps (localStorage, src/lib/library.svelte.ts); ticks made offline wait there and go
  * out when the signal is back.
  *
@@ -23,9 +23,9 @@
 
 /** Bump to evict everything a previous version cached. */
 const VERSION = 'v1';
-const SHELL = `seriatim-shell-${VERSION}`;
-const ASSETS = `seriatim-assets-${VERSION}`;
-const POSTERS = `seriatim-posters-${VERSION}`;
+const SHELL = `continuum-shell-${VERSION}`;
+const ASSETS = `continuum-assets-${VERSION}`;
+const POSTERS = `continuum-posters-${VERSION}`;
 const MINE = [SHELL, ASSETS, POSTERS];
 /** Posters kept for offline use; the oldest go first. */
 const POSTER_LIMIT = 400;
@@ -187,12 +187,12 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: 'Seriatim', body: event.data ? event.data.text() : '' };
+    data = { title: 'Continuum', body: event.data ? event.data.text() : '' };
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Seriatim', {
+    self.registration.showNotification(data.title || 'Continuum', {
       body: data.body || '',
-      tag: data.tag || 'seriatim',
+      tag: data.tag || 'continuum',
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-96.png',
       data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },

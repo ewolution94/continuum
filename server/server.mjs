@@ -3,7 +3,7 @@
 // volume, the morning notifications (push.mjs), the Census forwarder, and Dashboard's defaults in
 // the page (Folio's config-server; the manifest is public/ewo.config.json).
 //
-//   PORT=8080 HOST=0.0.0.0 SERIATIM_DATA=./data node server/server.mjs
+//   PORT=8080 HOST=0.0.0.0 CONTINUUM_DATA=./data node server/server.mjs
 //
 // The environment variables are in the README.
 
@@ -29,8 +29,8 @@ const portFlag = process.argv.indexOf('--port');
 const PORT = Number(portFlag > -1 ? process.argv[portFlag + 1] : (env.PORT ?? 8080));
 const HOST = env.HOST ?? '0.0.0.0';
 const DIST = path.resolve(fileURLToPath(new URL('../dist', import.meta.url)));
-const DATA = path.resolve(env.SERIATIM_DATA ?? fileURLToPath(new URL('../data', import.meta.url)));
-const ORIGIN = (env.SERIATIM_ORIGIN ?? 'https://seriatim.ewolution.cloud').replace(/\/$/, '');
+const DATA = path.resolve(env.CONTINUUM_DATA ?? fileURLToPath(new URL('../data', import.meta.url)));
+const ORIGIN = (env.CONTINUUM_ORIGIN ?? 'https://continuum.ewolution.cloud').replace(/\/$/, '');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -73,7 +73,7 @@ const SECURITY_HEADERS = {
   ].join('; '),
 };
 
-const store = openStore(path.join(DATA, 'seriatim.sqlite'));
+const store = openStore(path.join(DATA, 'continuum.sqlite'));
 const catalog = createCatalog({ store, token: env.TMDB_TOKEN ?? '', dataDir: DATA });
 const push = createPush({
   store,
@@ -85,20 +85,20 @@ const push = createPush({
 });
 const api = createApi({ store, catalog, origin: ORIGIN, vapid: push.ready ? env.VAPID_PUBLIC_KEY : null });
 
-// The owner page: Cloudflare Access in front, its token checked here too. Locally, SERIATIM_OWNER_DEV=1
+// The owner page: Cloudflare Access in front, its token checked here too. Locally, CONTINUUM_OWNER_DEV=1
 // lets every request in (never in production).
-const access = createAccess({ team: env.ACCESS_TEAM ?? 'ewolution.cloudflareaccess.com', aud: env.SERIATIM_ACCESS_AUD });
-const devOwner = !PRODUCTION && env.SERIATIM_OWNER_DEV === '1';
-if (devOwner) console.warn('Every request is let into the owner page (SERIATIM_OWNER_DEV=1).');
-else if (!access) console.warn('Cloudflare Access is not set up (SERIATIM_ACCESS_AUD): the owner page answers 503.');
+const access = createAccess({ team: env.ACCESS_TEAM ?? 'ewolution.cloudflareaccess.com', aud: env.CONTINUUM_ACCESS_AUD });
+const devOwner = !PRODUCTION && env.CONTINUUM_OWNER_DEV === '1';
+if (devOwner) console.warn('Every request is let into the owner page (CONTINUUM_OWNER_DEV=1).');
+else if (!access) console.warn('Cloudflare Access is not set up (CONTINUUM_ACCESS_AUD): the owner page answers 503.');
 const owner = createOwner({ store, auth: api.auth, check: devOwner ? async () => 'owner@localhost' : access ? (req) => access.check(req) : null });
 
-const census = createCensus({ target: env.SERIATIM_CENSUS ?? '', site: 'seriatim' });
+const census = createCensus({ target: env.CONTINUUM_CENSUS ?? '', site: 'continuum' });
 const compressed = new Map();
 if (!catalog.live) console.warn('No TMDB_TOKEN: the catalogue is the demo shows.');
 if (!push.ready) console.warn('No VAPID keys: no notifications.');
 
-// Dashboard's values for Seriatim (the family's defaults a device that hasn't picked starts from),
+// Dashboard's values for Continuum (the family's defaults a device that hasn't picked starts from),
 // checked against the manifest. Until Dashboard answers, and whenever it's down, the built-in ones.
 // Never part of /healthz.
 const config = createConfig({
@@ -114,20 +114,20 @@ const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<':
 
 /**
  * The page for an address. A show's page gets the show's name as its title; invite and reset links
- * get nothing from what they point at (a messenger fetching the link sees only "Seriatim"). Nothing
+ * get nothing from what they point at (a messenger fetching the link sees only "Continuum"). Nothing
  * but the home is for search engines.
  */
 function render(html, pathname) {
   if (pathname === '/') return { status: 200, html };
   let status = 404;
-  let title = 'Seriatim';
+  let title = 'Continuum';
   const show = /^\/show\/(-?\d{1,9})\/?$/.exec(pathname);
   if (show) {
     const id = Number(show[1]);
     const row = id < 0 ? catalog.demoShow(id) : store.show(id);
     // A show nobody has opened yet isn't stored: the page still opens it (and fetches it then).
     status = 200;
-    if (row?.data?.title) title = `${row.data.title} · Seriatim`;
+    if (row?.data?.title) title = `${row.data.title} · Continuum`;
   } else if (/^\/(i|reset)\/[A-Za-z0-9_-]{16,64}\/?$/.test(pathname) || /^\/(library|search|soon|stats|me|settings|privacy|owner|sign-in)\/?$/.test(pathname)) {
     status = 200;
   }
@@ -280,7 +280,7 @@ async function nightly(day) {
   store.dropOldCodes(Date.now());
   // Seven backups, one per weekday, each a consistent copy of the database.
   await mkdir(BACKUPS, { recursive: true });
-  const file = path.join(BACKUPS, `seriatim-${new Date(`${day}T12:00:00Z`).getUTCDay()}.sqlite`);
+  const file = path.join(BACKUPS, `continuum-${new Date(`${day}T12:00:00Z`).getUTCDay()}.sqlite`);
   await rm(file, { force: true });
   store.backup(file);
   for (const name of await readdir(BACKUPS)) if (name.endsWith('.tmp')) await rm(path.join(BACKUPS, name), { force: true });
@@ -328,5 +328,5 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 }
 
 server.listen(PORT, HOST, () => {
-  console.log(`Seriatim listening on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  console.log(`Continuum listening on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
 });

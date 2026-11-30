@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What Seriatim keeps, in plain words, in both languages (short enough to sit in the component).
+  // What Continuum keeps, in plain words, in both languages (short enough to sit in the component).
   import { locale, t } from '../lib/i18n.svelte.ts';
   import Credits from './Credits.svelte';
   import { back } from '../lib/router.svelte.ts';
@@ -12,7 +12,7 @@
   <button class="round" aria-label={t('back')} onclick={() => back('/me')}>{@html I.back}</button>
   <h1>{t('privacy.title')}</h1>
   {#if de}
-    <p class="lead">Seriatim merkt sich, was du schaust, damit du es nicht musst. Mehr nicht.</p>
+    <p class="lead">Continuum merkt sich, was du schaust, damit du es nicht musst. Mehr nicht.</p>
     <h2>Ohne Konto</h2>
     <p>Deine Serien, Häkchen und Einstellungen liegen nur auf diesem Gerät, im Speicher des Browsers. Der Server sieht sie nicht.</p>
     <h2>Mit Konto</h2>
@@ -27,7 +27,7 @@
     <h2>Löschen</h2>
     <p>Unter Du › Konto löschst du dein Konto mit allem darin, sofort. Abgemeldete Geräte werden nach einem Jahr ohne Besuch vergessen. Sicherungen des Servers werden nach einer Woche überschrieben.</p>
   {:else}
-    <p class="lead">Seriatim remembers what you watch so you don't have to. That's all.</p>
+    <p class="lead">Continuum remembers what you watch so you don't have to. That's all.</p>
     <h2>Without an account</h2>
     <p>Your shows, ticks and settings stay on this device, in the browser's storage. The server never sees them.</p>
     <h2>With an account</h2>

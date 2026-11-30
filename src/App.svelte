@@ -105,7 +105,7 @@
     <div hidden={current !== 'me'} bind:this={views.me}><Me active={current === 'me'} /></div>
   </main>
   <nav class="tabs" aria-label={t('nav.sections')}>
-    {#if ui.wide}<div class="brand"><img src="/icon.svg" alt="" width="30" height="30" /><b>Seriatim</b></div>{/if}
+    {#if ui.wide}<div class="brand"><img src="/icon.svg" alt="" width="30" height="30" /><b>Continuum</b></div>{/if}
     {#each TABS as [id, href, label, icon] (id)}
       <a {href} onclick={nav} aria-current={current === id && (showId === null || ui.wide) ? 'page' : undefined}>
         {@html I[icon]}<span>{t(label as never)}</span>

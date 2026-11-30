@@ -1,4 +1,4 @@
-// Seriatim is dark only (look A, "Marquee"): nothing to pick before first paint but the splash.
+// Continuum is dark only (look A, "Marquee"): nothing to pick before first paint but the splash.
 // A classic script in <head>, since the CSP allows no inline script.
 // The splash screen's switch (#splash, written into index.html by plans/splash-rollout/launch.mjs).
 // Copy this block to the end of the app's pre-paint script (public/boot.js or its equivalent, a

@@ -1,8 +1,8 @@
 {
-  "name": "seriatim",
+  "name": "continuum",
   "private": true,
   "version": "0.1.0",
-  "description": "Seriatim: the series you watch, one tick at a time. Up next as a deck of posters, your streaming services, by invite.",
+  "description": "Continuum: the series you watch, one tick at a time. Up next as a deck of posters, your streaming services, by invite.",
   "type": "module",
   "license": "MIT",
   "engines": {

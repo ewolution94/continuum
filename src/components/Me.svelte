@@ -135,7 +135,7 @@
     const text = t('me.invite.share');
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Seriatim', text, url: link });
+        await navigator.share({ title: 'Continuum', text, url: link });
         return;
       } catch {}
     }

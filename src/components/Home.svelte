@@ -33,7 +33,7 @@
   const els: Record<number, HTMLElement> = {};
 
   // How often she has swiped or pressed Watched/Later: the hint goes after three.
-  const USES = 'seriatim:deck-uses';
+  const USES = 'continuum:deck-uses';
   let uses = $state(Number(localStorage.getItem(USES)) || 0);
   function used() {
     uses += 1;
