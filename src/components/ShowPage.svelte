@@ -1,9 +1,12 @@
 <script lang="ts">
   // A show's page: the poster grows into it out of the card or tile that was tapped. Where she is (the
-  // ring), where it streams (her services first), the seasons, and a tick for every episode: a tap
-  // ticks it today; hold it for another day, or to tick everything up to it; hold and drag to tick
-  // several. At a season's end the credits roll over the poster.
+  // ring), what she can do with the show (pause, drop, watch again, its alerts: on the page, not in
+  // a menu; the user, 2026-11-30), where it streams (her services first), the seasons, and a tick
+  // for every episode: a tap ticks it today; hold it for another day, or to tick everything up to
+  // it; hold and drag to tick several. At a season's end the credits roll over the poster. What
+  // hasn't loaded yet shows as skeletons; the page slides away when she goes back.
   import { onMount, untrack } from 'svelte';
+  import { cubicIn } from 'svelte/easing';
   import { lib, type Show, type Provider } from '../lib/library.svelte.ts';
   import { loadShow, addShow } from '../lib/shows.ts';
   import { code, fmtDay, fmtWhen, hm, t } from '../lib/i18n.svelte.ts';
@@ -37,15 +40,15 @@
   const eps = $derived(seasons.find((s) => s.n === current)?.eps ?? []);
   const all = $derived(show ? episodes(show, { specials }) : []);
   const seenCount = $derived(all.filter((ep) => seen.has(key(ep.s, ep.e))).length);
-  const times = $derived(inLib ? lib.timesWatched(id) : 0);
 
   let similar = $state<{ id: number; title: string; poster: string | null; art: null; year: number | null }[]>([]);
+  let similarLoading = $state(true);
   let revealed = $state(new Set<string>());
-  let menu = $state(false);
+  // The summaries, stills and services come with the full copy; until then (or offline) the slim one.
+  const ready = $derived(!!full || failed);
   let hold = $state<{ s: number; e: number; title: string } | null>(null);
   let picking = $state(false);
   let pickDay = $state('');
-  let confirmRemove = $state(false);
   let credits = $state<{ s: number; count: number; minutes: number } | null>(null);
 
   // Bound in whichever layout is showing (the phone's, or the wide one beside the rail).
@@ -56,41 +59,67 @@
   onMount(() => {
     loadShow(id)
       .then((s) => (full = s))
-      .catch(() => (failed = !lib.shows[id]));
-    // The poster grows out of the one that was tapped.
+      .catch(() => (failed = true));
+    // The poster grows out of the one that was tapped: a copy flies from there to the header, inside
+    // the page (under its title, over its ground), then hands over to the real poster with a short
+    // fade. It is measured after the page's first layout, and it can't outlive the flight (a copy
+    // once stayed on the user's iPhone as a hard-edged block over the title).
     const from = ui.from;
     ui.from = null;
+    let clone: HTMLElement | null = null;
+    const done = () => {
+      if (heroIn) heroIn.style.visibility = '';
+      clone?.remove();
+      clone = null;
+    };
     if (from?.isConnected && !RM() && heroIn) {
       const r0 = from.getBoundingClientRect();
-      const r1 = heroIn.getBoundingClientRect();
-      const clone = document.createElement('div');
-      clone.className = 'clone';
+      const radius = getComputedStyle(from).borderRadius || '12px';
+      clone = document.createElement('div');
+      clone.className = 'clone in-page';
       clone.innerHTML = from.innerHTML;
-      document.body.append(clone);
+      Object.assign(clone.style, { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px`, borderRadius: radius });
+      const shade = document.createElement('i');
+      shade.className = 'clone-shade';
+      clone.append(shade);
+      scroller.append(clone);
       heroIn.style.visibility = 'hidden';
-      clone
-        .animate(
-          [
-            { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px`, borderRadius: '22px' },
-            { left: `${r1.left}px`, top: `${r1.top}px`, width: `${r1.width}px`, height: `${r1.height}px`, borderRadius: ui.wide ? '18px' : '0px' },
-          ],
-          { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' },
-        )
-        .finished.then(() => {
-          heroIn.style.visibility = '';
-          clone.remove();
-        });
+      requestAnimationFrame(() => {
+        if (!clone) return;
+        const r1 = heroIn.getBoundingClientRect();
+        const end = { left: `${r1.left}px`, top: `${r1.top}px`, width: `${r1.width}px`, height: `${r1.height}px`, borderRadius: ui.wide ? '18px' : '0px' };
+        const o = { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' as const };
+        clone.animate([{ left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px`, borderRadius: radius }, end], o);
+        // The header's shade comes up as it lands, so the copy and the header match at the swap.
+        if (!ui.wide) shade.animate([{ opacity: 0 }, { opacity: 1 }], o);
+        clone
+          .getAnimations()[0]
+          .finished.then(() => {
+            if (heroIn) heroIn.style.visibility = '';
+            return clone?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).finished;
+          })
+          .catch(() => undefined)
+          .finally(done);
+      });
+      setTimeout(done, 1500);
     }
     if (!RM()) {
-      scroller.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
-      scroller.querySelector('.body')?.animate([{ opacity: 0, transform: 'translateY(34px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: 180, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+      // The page's ground fades in under the flying poster; its text rises after it.
+      scroller.animate([{ backgroundColor: 'rgb(10 10 12 / 0)' }, { backgroundColor: 'rgb(10 10 12 / 1)' }], { duration: 300, easing: 'ease-out' });
+      scroller.querySelector('.body')?.animate([{ opacity: 0, transform: 'translateY(34px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: 200, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
     }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !menu && !hold && back('/');
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !hold && !removing && back('/');
     addEventListener('keydown', onKey);
     return () => {
       removeEventListener('keydown', onKey);
+      done();
     };
   });
+
+  /** Back to where she came from: the page sinks and fades. */
+  function leave(_node: Element) {
+    return RM() ? { duration: 0 } : { duration: 240, easing: cubicIn, css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${u * 40}px)` };
+  }
 
   $effect(() => {
     if (!show) return;
@@ -103,16 +132,19 @@
 
   $effect(() => {
     if (!lib.settings.similar || !show) return;
+    similarLoading = true;
     get<{ results: typeof similar }>(`/api/similar/${id}`)
       .then((r) => (similar = r.results))
-      .catch(() => (similar = []));
+      .catch(() => (similar = []))
+      .finally(() => (similarLoading = false));
   });
 
   let scrolled = $state(false);
   function parallax() {
     if (heroEl) heroEl.style.transform = `translateY(${scroller.scrollTop * 0.35}px)`;
-    // Past the poster, a band of the page's ground keeps text from running under the round buttons.
-    scrolled = scroller.scrollTop > 300;
+    // Past the poster, a solid bar with the show's name keeps text from running under the back
+    // button (and iOS from blurring the top edge).
+    scrolled = scroller.scrollTop > (heroEl?.offsetHeight ?? 400) - 120;
   }
 
   // ----- ticking -----
@@ -277,24 +309,34 @@
   }
 
   function setState(state: null | 'paused' | 'dropped') {
-    menu = false;
     const before = entry?.state ?? null;
     lib.apply({ t: 'state', show: id, state });
     const title = show?.title ?? '';
     say(state === 'paused' ? t('toast.paused', { title }) : state === 'dropped' ? t('toast.dropped', { title }) : t('toast.resumed', { title }), () => lib.apply({ t: 'state', show: id, state: before }));
   }
+  const toggleState = (state: 'paused' | 'dropped') => setState(entry?.state === state ? null : state);
 
   function again() {
-    menu = false;
     const before = run;
+    const was = entry?.state ?? null;
     lib.apply({ t: 'run', show: id, run: run + 1 });
-    if (entry?.state) lib.apply({ t: 'state', show: id, state: null });
-    say(t('toast.rewatch', { title: show?.title ?? '' }), () => lib.apply({ t: 'run', show: id, run: before }));
+    if (was) lib.apply({ t: 'state', show: id, state: null });
+    scroller.scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' });
+    say(t('toast.rewatch', { title: show?.title ?? '' }), () => {
+      lib.apply({ t: 'run', show: id, run: before });
+      if (was) lib.apply({ t: 'state', show: id, state: was });
+    });
   }
 
+  function alerts() {
+    const quiet = !entry?.quiet;
+    lib.apply({ t: 'quiet', show: id, quiet });
+    say(t(quiet ? 'toast.quiet.on' : 'toast.quiet.off', { title: show?.title ?? '' }));
+  }
+
+  let removing = $state(false);
   function remove() {
-    confirmRemove = false;
-    menu = false;
+    removing = false;
     lib.apply({ t: 'remove', show: id });
     say(t('toast.removed', { title: show?.title ?? '' }));
   }
@@ -346,12 +388,21 @@
       <svg class="ring" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25" class="t" /><circle cx="30" cy="30" r="25" class="v" style:stroke-dasharray={RING} style:stroke-dashoffset={ringIn ? ringOffset : RING} /></svg>
       <div>
         <b>{t('show.of', { w: seenCount, n: all.length })}</b>
-        <small>{statLine}{#if times > 0} · {t('show.times', { n: times })}{/if}{#if run > 0} · {t('show.run', { n: run + 1 })}{/if}</small>
+        <!-- A second watch-through says so on its own ("2. Durchgang"): beside "watched once" it read
+             as if the first tick had counted the whole show (the user, 2026-11-30). -->
+        <small>{statLine}{#if run > 0} · {t('show.run', { n: run + 1 })}{/if}</small>
       </div>
     </div>
     {#if entry?.state}
       <ewo-button class="addbtn" stretch onclick={() => setState(null)}>{@html slot(I.play)}{t('show.resume')}</ewo-button>
     {/if}
+    <div class="tools" role="group" aria-label={t('show.tools')}>
+      <button class="tool" aria-pressed={entry?.state === 'paused'} onclick={() => toggleState('paused')}>{@html I.pause}<span>{t(entry?.state === 'paused' ? 'show.tool.paused' : 'show.tool.pause')}</span></button>
+      <button class="tool" aria-pressed={entry?.state === 'dropped'} onclick={() => toggleState('dropped')}>{@html I.x}<span>{t(entry?.state === 'dropped' ? 'show.tool.dropped' : 'show.tool.drop')}</span></button>
+      <button class="tool" disabled={seenCount === 0} title={t('show.tool.again.hint')} onclick={again}>{@html I.again}<span>{t('show.tool.again')}</span></button>
+      <!-- On is the default, so it isn't lit like a paused or dropped show: the bell and its word say it. -->
+      <button class="tool plain" aria-pressed={!entry?.quiet} title={t('show.tool.alerts.hint')} onclick={alerts}>{@html entry?.quiet ? I.bellOff : I.bell}<span>{t(entry?.quiet ? 'show.tool.muted' : 'show.tool.alerts')}</span></button>
+    </div>
   {:else}
     <ewo-button class="addbtn" variant="primary" size="lg" stretch onclick={add}>{@html slot(I.plus)}{t('show.add')}</ewo-button>
   {/if}
@@ -359,7 +410,9 @@
 
 {#snippet whereTo(show: Show)}
   <div class="where">
-    {#if where.length}
+    {#if !ready}
+      <div class="sk-where" aria-hidden="true"><ewo-skeleton width="34px" height="34px" radius="md"></ewo-skeleton><ewo-skeleton width="90px" height="14px"></ewo-skeleton><ewo-skeleton width="34px" height="34px" radius="md"></ewo-skeleton><ewo-skeleton width="70px" height="14px"></ewo-skeleton></div>
+    {:else if where.length}
       {#each where as [label, list] (label)}
         <div class="where-row">
           <small>{t(label as never)}</small>
@@ -393,6 +446,13 @@
     {/if}
   </div>
 
+  {#if !ready}
+    <div class="sk-eps" aria-hidden="true">
+      {#each { length: Math.min(6, eps.length || 6) } as _, i (i)}
+        <div class="sk-ep"><ewo-skeleton width="18px" height="14px"></ewo-skeleton><div><ewo-skeleton width="{60 - (i % 3) * 10}%" height="15px"></ewo-skeleton><ewo-skeleton width="38%" height="11px"></ewo-skeleton></div><ewo-skeleton width="30px" height="30px" radius="circle"></ewo-skeleton></div>
+      {/each}
+    </div>
+  {:else}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <ol class="eps" bind:this={list} onpointerdown={pdown} onpointermove={pmove} onpointerup={pup} onpointercancel={pup} oncontextmenu={(e) => e.preventDefault()}>
     {#each eps as ep (ep[0])}
@@ -427,6 +487,7 @@
       </li>
     {/each}
   </ol>
+  {/if}
   <p class="tip">{inLib ? t('show.tip') : t('show.tip.add')}</p>
 {/snippet}
 
@@ -442,7 +503,14 @@
     </div>
   {/if}
 
-  {#if lib.settings.similar && similar.length}
+  {#if lib.settings.similar && similarLoading}
+    <div class="sect" aria-hidden="true">
+      <h2>{t('show.more')}</h2>
+      <div class="strip">
+        {#each { length: 4 } as _, i (i)}<span class="tile"><ewo-skeleton height="174px" radius="md"></ewo-skeleton><ewo-skeleton width="80%" height="13px"></ewo-skeleton></span>{/each}
+      </div>
+    </div>
+  {:else if lib.settings.similar && similar.length}
     <div class="sect">
       <h2>{t('show.more')}</h2>
       <div class="strip">
@@ -456,6 +524,30 @@
       </div>
     </div>
   {/if}
+
+  {#if inLib}
+    <div class="foot-acts">
+      <button class="linkish" onclick={() => (removing = true)}>{@html I.trash}{t('show.remove')}</button>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet skeleton()}
+  <div class="sk-show" aria-hidden="true">
+    <ewo-skeleton width="72%" height="38px" radius="sm"></ewo-skeleton>
+    <ewo-skeleton width="46%" height="14px"></ewo-skeleton>
+    <ewo-skeleton height="52px" radius="pill"></ewo-skeleton>
+    <ewo-skeleton lines={3}></ewo-skeleton>
+    <div class="sk-eps">
+      {#each { length: 4 } as _, i (i)}
+        <div class="sk-ep"><ewo-skeleton width="18px" height="14px"></ewo-skeleton><div><ewo-skeleton width="{60 - (i % 3) * 10}%" height="15px"></ewo-skeleton><ewo-skeleton width="38%" height="11px"></ewo-skeleton></div><ewo-skeleton width="30px" height="30px" radius="circle"></ewo-skeleton></div>
+      {/each}
+    </div>
+  </div>
+{/snippet}
+
+{#snippet blurb(show: Show)}
+  {#if show.overview}<p class="blurb">{show.overview}</p>{:else if !ready}<div class="blurb" aria-hidden="true"><ewo-skeleton lines={3}></ewo-skeleton></div>{/if}
 {/snippet}
 
 {#snippet creditRoll()}
@@ -475,11 +567,10 @@
 {#if ui.wide}
   <!-- A wide screen: the page opens beside the rail; the poster, where she is and where it streams
        stay put on the left while the episodes scroll on the right. -->
-  <div class="show wide" bind:this={scroller} style:--acc={acc} role="dialog" aria-modal="true" aria-label={show?.title ?? t('show.loading')}>
+  <div class="show wide" bind:this={scroller} style:--acc={acc} role="dialog" aria-modal="true" aria-label={show?.title ?? t('show.loading')} out:leave|global>
     <div class="sp">
       <div class="sp-bar">
         <button class="round" aria-label={t('back')} onclick={() => back('/')}>{@html I.back}</button>
-        {#if inLib}<button class="round" aria-label={t('show.menu')} aria-haspopup="dialog" onclick={() => (menu = true)}>{@html I.more}</button>{/if}
       </div>
       <div class="sp-grid">
         <aside class="sp-side">
@@ -491,10 +582,10 @@
         </aside>
         <div class="body">
           {#if !show}
-            {#if failed}<ewo-empty heading={t('show.missing')}></ewo-empty>{:else}<ewo-skeleton height="40px" width="70%"></ewo-skeleton>{/if}
+            {#if failed}<ewo-empty heading={t('show.missing')}></ewo-empty>{:else}{@render skeleton()}{/if}
           {:else}
             {@render heading(show)}
-            {#if show.overview}<p class="blurb">{show.overview}</p>{/if}
+            {@render blurb(show)}
             {@render episodeList(show)}
             {@render extras()}
           {/if}
@@ -503,27 +594,27 @@
     </div>
   </div>
 {:else}
-<div class="show" bind:this={scroller} onscroll={parallax} style:--acc={acc} role="dialog" aria-modal="true" aria-label={show?.title ?? t('show.loading')}>
+<div class="show" bind:this={scroller} onscroll={parallax} style:--acc={acc} role="dialog" aria-modal="true" aria-label={show?.title ?? t('show.loading')} out:leave|global>
   <div class="show-top" class:scrolled>
     <button class="round" aria-label={t('back')} onclick={() => back('/')}>{@html I.back}</button>
-    {#if inLib}<button class="round" aria-label={t('show.menu')} aria-haspopup="dialog" onclick={() => (menu = true)}>{@html I.more}</button>{/if}
+    <span class="show-top-t" aria-hidden="true">{show?.title ?? ''}</span>
   </div>
 
   <div class="hero" bind:this={heroEl}>
     <div class="hero-in" bind:this={heroIn}>
-      {#if show}<Poster {show} size="w780" eager />{/if}
+      <!-- Without its printed title: the page's own title sits where a poster has its name. -->
+      {#if show}<Poster {show} size="w780" eager titled={false} />{/if}
     </div>
     {@render creditRoll()}
   </div>
 
   <div class="body">
     {#if !show}
-      {#if failed}<ewo-empty heading={t('show.missing')}></ewo-empty>{:else}<ewo-skeleton height="40px" width="70%"></ewo-skeleton>{/if}
+      {#if failed}<ewo-empty heading={t('show.missing')}></ewo-empty>{:else}{@render skeleton()}{/if}
     {:else}
       {@render heading(show)}
       {@render status()}
-
-      {#if show.overview}<p class="blurb">{show.overview}</p>{/if}
+      {@render blurb(show)}
 
       {@render whereTo(show)}
       {@render episodeList(show)}
@@ -533,39 +624,30 @@
 </div>
 {/if}
 
-<ewo-sheet open={menu} label={show?.title ?? ''} oncancel={() => (menu = false)} onclose={() => ((menu = false), (confirmRemove = false))}>
+<ewo-sheet open={removing} label={t('show.remove.title', { title: show?.title ?? '' })} oncancel={() => (removing = false)} onclose={() => (removing = false)}>
+  <span slot="heading" class="sheet-h"><b>{t('show.remove.title', { title: show?.title ?? '' })}</b></span>
   <div class="menu">
-    {#if confirmRemove}
-      <p>{t('show.remove.confirm', { title: show?.title ?? '' })}</p>
-      <ewo-button variant="danger" stretch onclick={remove}>{t('show.remove')}</ewo-button>
-      <ewo-button stretch onclick={() => (confirmRemove = false)}>{t('cancel')}</ewo-button>
-    {:else}
-      {#if entry?.state === 'paused' || entry?.state === 'dropped'}
-        <button onclick={() => setState(null)}>{@html I.play}{t('show.resume')}</button>
-      {:else}
-        <button onclick={() => setState('paused')}>{@html I.pause}{t('show.pause')}</button>
-        <button onclick={() => setState('dropped')}>{@html I.x}{t('show.drop')}</button>
-      {/if}
-      {#if seenCount > 0}<button onclick={again}>{@html I.again}{t('show.again')}</button>{/if}
-      <ewo-switch class="row" checked={!entry?.quiet} onchange={(e) => lib.apply({ t: 'quiet', show: id, quiet: !e.detail.checked })}>{t('show.quiet')}</ewo-switch>
-      <hr />
-      <button class="danger" onclick={() => (confirmRemove = true)}>{@html I.trash}{t('show.remove')}</button>
-    {/if}
+    <p>{t('show.remove.body')}</p>
+    <div class="pair">
+      <ewo-button variant="danger" stretch onclick={remove}>{@html slot(I.trash)}{t('show.remove')}</ewo-button>
+      <ewo-button stretch onclick={() => (removing = false)}>{t('cancel')}</ewo-button>
+    </div>
   </div>
 </ewo-sheet>
 
 <ewo-sheet open={!!hold} label={hold ? `${code(hold.s, hold.e)} · ${hold.title}` : ''} oncancel={() => (hold = null)} onclose={() => (hold = null)}>
+  <span slot="heading" class="sheet-h"><b>{hold ? `${code(hold.s, hold.e)}${hold.title ? ` · ${hold.title}` : ''}` : ''}</b><small>{t('hold.sub')}</small></span>
   {#if hold}
     <div class="menu">
       {#if picking}
         <ewo-field type="date" label={t('hold.date.label')} value={pickDay} max={lib.day} onchange={(e) => (pickDay = e.detail.value)} oninput={(e) => (pickDay = e.detail.value)}></ewo-field>
-        <ewo-button variant="primary" stretch onclick={saveDay}>{t('hold.save')}</ewo-button>
+        <ewo-button variant="primary" stretch style="margin-top:14px" onclick={saveDay}>{t('hold.save')}</ewo-button>
       {:else}
         <button onclick={() => holdPick('today')}>{@html I.check}{t('hold.today')}</button>
         <button onclick={() => holdPick('yesterday')}>{@html I.clock}{t('hold.yesterday')}</button>
         <button onclick={() => holdPick('date')}>{@html I.cal}{t('hold.date')}</button>
         <button onclick={() => holdPick('upto')}>{@html I.stack}{t('hold.upto')}</button>
-        {#if seen.has(key(hold.s, hold.e))}<hr /><button onclick={() => holdPick('off')}>{@html I.x}{t('hold.off')}</button>{/if}
+        {#if seen.has(key(hold.s, hold.e))}<button class="danger" onclick={() => holdPick('off')}>{@html I.x}{t('hold.off')}</button>{/if}
       {/if}
     </div>
   {/if}

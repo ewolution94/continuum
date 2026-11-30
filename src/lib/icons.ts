@@ -5,6 +5,12 @@ const ic = (d: string, sw = 2) =>
 export const I = {
   check: ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.4),
   back: ic('<path d="M15 5l-7 7 7 7"/>', 2.2),
+  left: ic('<path d="M19 12H5M11 6l-6 6 6 6"/>', 2.2),
+  right: ic('<path d="M5 12h14M13 6l6 6-6 6"/>', 2.2),
+  view: ic('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'),
+  rows: ic('<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="3"/>'),
+  filter: ic('<path d="M4 6.5h16M7 12h10M10 17.5h4"/>'),
+  chevron: ic('<path d="M9 6l6 6-6 6"/>', 2.2),
   search: ic('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
   plus: ic('<path d="M12 5v14M5 12h14"/>', 2.4),
   clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),

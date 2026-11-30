@@ -11,7 +11,7 @@
   import { say, oops } from '../lib/toast.ts';
   import { I, slot } from '../lib/icons.ts';
   import { nav } from '../lib/router.svelte.ts';
-  import { openShow, ui } from '../lib/ui.svelte.ts';
+  import { openShow } from '../lib/ui.svelte.ts';
   import Logos from './Logos.svelte';
   import Poster from './Poster.svelte';
 
@@ -62,10 +62,19 @@
   });
 
   const mine = $derived(providers.filter((p) => lib.settings.services.includes(p.id)));
+  // Her services first, in the order they had when the sheet opened: a tap marks one where it is
+  // instead of moving it (the user, 2026-11-30: the list re-sorting under her finger felt wrong).
+  let firsts = $state<number[]>([]);
+  function openServices() {
+    firsts = [...lib.settings.services];
+    filter = '';
+    servicesOpen = true;
+  }
   const listed = $derived.by(() => {
     const f = filter.trim().toLowerCase();
     const all = f ? providers.filter((p) => p.name.toLowerCase().includes(f)) : providers;
-    return [...all.filter((p) => lib.settings.services.includes(p.id)), ...all.filter((p) => !lib.settings.services.includes(p.id))];
+    const first = new Set(firsts);
+    return [...all.filter((p) => first.has(p.id)), ...all.filter((p) => !first.has(p.id))];
   });
 
   function toggleService(id: number) {
@@ -152,6 +161,7 @@
 </script>
 
 <section class="view" aria-labelledby="me-h">
+  <div class="topbar" aria-hidden="true"><span>{t('tab.me')}</span></div>
   <header class="head">
     <div>
       <h1 id="me-h">{lib.me ? t('me.hi', { name: lib.me.name }) : t('me.title')}</h1>
@@ -230,7 +240,7 @@
     <div class="mine-logos">
       {#if mine.length}<Logos providers={mine} max={20} large />{:else}<span class="note" style="padding:0">{t('me.services.none')}</span>{/if}
     </div>
-    <ewo-button onclick={() => (servicesOpen = true)}>{@html slot(I.tv)}{t('me.services.edit')}</ewo-button>
+    <ewo-button onclick={openServices}>{@html slot(I.tv)}{t('me.services.edit')}</ewo-button>
   </div>
 
   <div class="panel rows">
@@ -246,9 +256,9 @@
       </ewo-segmented>
     </div>
     {#each [['summaries', 'me.summaries'], ['stills', 'me.stills'], ['specials', 'me.specials'], ['ratings', 'me.ratings'], ['similar', 'me.similar']] as [k, label] (k)}
-      <ewo-switch row={ui.wide || undefined} checked={lib.settings[k as 'summaries']} onchange={(e) => lib.setSettings({ [k]: e.detail.checked })}>{t(label as never)}</ewo-switch>
+      <ewo-switch row checked={lib.settings[k as 'summaries']} onchange={(e) => lib.setSettings({ [k]: e.detail.checked })}>{t(label as never)}</ewo-switch>
     {/each}
-    <ewo-switch row={ui.wide || undefined} checked={!!lib.me && push === 'on' && lib.settings.push} disabled={!lib.me || !lib.vapid || push === 'unsupported' || push === 'blocked'} onchange={(e) => togglePush(e.detail.checked)}>
+    <ewo-switch row checked={!!lib.me && push === 'on' && lib.settings.push} disabled={!lib.me || !lib.vapid || push === 'unsupported' || push === 'blocked'} onchange={(e) => togglePush(e.detail.checked)}>
       {t('me.push')}
       <span slot="hint">{!lib.me ? t('me.push.needs') : push === 'blocked' ? t('me.push.blocked') : push === 'unsupported' ? t('me.push.unsupported') : t('me.push.hint')}</span>
     </ewo-switch>
@@ -339,13 +349,15 @@
 </section>
 
 <ewo-sheet open={servicesOpen} label={t('me.services.title')} oncancel={() => (servicesOpen = false)} onclose={() => (servicesOpen = false)}>
+  <span slot="heading" class="sheet-h"><b>{t('me.services.title')}</b><small>{lib.settings.services.length ? t('me.services.count', { n: lib.settings.services.length }) : t('me.services.none.yet')}</small></span>
   <div class="stack">
     <ewo-field label={t('me.services.filter')} nolabel type="search" placeholder={t('me.services.filter')} value={filter} oninput={(e) => (filter = e.detail.value)}></ewo-field>
     <div class="svc">
       {#each listed.slice(0, 120) as p (p.id)}
-        <button aria-pressed={lib.settings.services.includes(p.id)} onclick={() => toggleService(p.id)}><Logos providers={[p]} large />{p.name}</button>
+        {@const on = lib.settings.services.includes(p.id)}
+        <button aria-pressed={on} onclick={() => toggleService(p.id)}><Logos providers={[p]} large />{p.name}<i class="svc-tick" aria-hidden="true">{@html I.check}</i></button>
       {/each}
     </div>
-    <ewo-button variant="primary" stretch onclick={() => (servicesOpen = false)}>{t('done')}</ewo-button>
   </div>
+  <ewo-button slot="footer" variant="primary" stretch onclick={() => (servicesOpen = false)}>{t('done')}</ewo-button>
 </ewo-sheet>

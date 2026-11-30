@@ -12,6 +12,7 @@
   import Poster from './Poster.svelte';
   import Logos from './Logos.svelte';
   import IndexList from './IndexList.svelte';
+  import ViewToggle from './ViewToggle.svelte';
 
   let { active }: { active: boolean } = $props();
 
@@ -108,15 +109,13 @@
 {/snippet}
 
 <section class="view" aria-labelledby="search-h">
+  <div class="topbar" aria-hidden="true"><span>{t('search.title')}</span></div>
   <header class="head">
     <div>
       <h1 id="search-h">{t('search.title')}</h1>
       <p class="sub">{t('search.sub')}</p>
     </div>
-    <ewo-segmented size="sm" value={lib.settings.view} label={t('lib.view')} onchange={(e) => lib.setSettings({ view: e.detail.value as 'posters' | 'index' })}>
-      <option value="posters">{t('lib.view.posters')}</option>
-      <option value="index">{t('lib.view.index')}</option>
-    </ewo-segmented>
+    <div class="head-acts"><ViewToggle /></div>
   </header>
   <div class="q">
     <ewo-field bind:this={field} label={t('search.label')} nolabel type="search" placeholder={t('search.placeholder')} value={q} oninput={(e) => input(e.detail.value)} autocomplete="off">

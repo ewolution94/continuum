@@ -6,7 +6,7 @@
   import { deckOrder } from './lib/shows.ts';
   import { t, locale } from './lib/i18n.svelte.ts';
   import { I } from './lib/icons.ts';
-  import { ui, typing } from './lib/ui.svelte.ts';
+  import { ui, typing, RM } from './lib/ui.svelte.ts';
   import { lockScroll } from '../vendor/ewo/elements/scroll-lock.js';
   import Home from './components/Home.svelte';
   import Library from './components/Library.svelte';
@@ -33,13 +33,27 @@
   // Under a show page the tab it came from stays; an address the app doesn't know opens Up next.
   let current = $state<Tab>(untrack(() => tabOf(route.path)) ?? 'home');
   const scrolls: Partial<Record<Tab, number>> = {};
+  const views: Partial<Record<Tab, HTMLElement>> = {};
   $effect.pre(() => {
     const next = tab;
     if (!next || next === untrack(() => current)) return;
     scrolls[untrack(() => current)] = scrollY;
     current = next;
-    requestAnimationFrame(() => scrollTo({ top: scrolls[next] ?? 0 }));
+    requestAnimationFrame(() => {
+      scrollTo({ top: scrolls[next] ?? 0 });
+      // The top bar starts as the new tab's scroll has it, without fading out the old tab's title.
+      switching = true;
+      scrolled = (scrolls[next] ?? 0) > 46;
+      requestAnimationFrame(() => (switching = false));
+      // The tab comes in with a short fade, so the switch reads as one move rather than a cut.
+      if (!RM()) views[next]?.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
   });
+
+  // Past the big title, the small one shows in the top bar.
+  let scrolled = $state(false);
+  let switching = $state(false);
+  const onScroll = () => (scrolled = scrollY > 46);
 
   // The page under a show stays where it was; the show scrolls on its own.
   $effect(() => {
@@ -72,7 +86,7 @@
   ];
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onscroll={onScroll} />
 <div class="amb" style:--a1={ui.glow.a1} style:--a2={ui.glow.a2}></div>
 
 {#if page === 'join' && invite}
@@ -84,11 +98,11 @@
 {:else if page === 'privacy'}
   <Privacy />
 {:else}
-  <main inert={showId !== null}>
-    <div hidden={current !== 'home'}><Home active={current === 'home' && showId === null} /></div>
-    <div hidden={current !== 'library'}><Library active={current === 'library'} /></div>
-    <div hidden={current !== 'search'}><Search active={current === 'search'} /></div>
-    <div hidden={current !== 'me'}><Me active={current === 'me'} /></div>
+  <main inert={showId !== null} class:scrolled class:switching>
+    <div hidden={current !== 'home'} bind:this={views.home}><Home active={current === 'home' && showId === null} /></div>
+    <div hidden={current !== 'library'} bind:this={views.library}><Library active={current === 'library'} /></div>
+    <div hidden={current !== 'search'} bind:this={views.search}><Search active={current === 'search'} /></div>
+    <div hidden={current !== 'me'} bind:this={views.me}><Me active={current === 'me'} /></div>
   </main>
   <nav class="tabs" aria-label={t('nav.sections')}>
     {#if ui.wide}<div class="brand"><img src="/icon.svg" alt="" width="30" height="30" /><b>Seriatim</b></div>{/if}

@@ -74,17 +74,44 @@ img { display: block; }
     var(--bg);
   transition: --a1 1.1s ease, --a2 1.1s ease;
   pointer-events: none;
+  /* The glow starts below the top bar: the bar is one solid colour (iOS draws its glass blur over
+     anything else at the top edge), so the glow fades in under it instead of meeting it in a seam. */
+  -webkit-mask-image: linear-gradient(transparent calc(var(--top) + 44px), #000 calc(var(--top) + 240px));
+  mask-image: linear-gradient(transparent calc(var(--top) + 44px), #000 calc(var(--top) + 240px));
 }
 
 /* ---------- a view (one per tab) ---------- */
 .view {
   min-height: 100svh;
-  padding: calc(var(--top) + 8px) var(--pad) calc(var(--nav-room) + 32px);
+  padding: 0 var(--pad) calc(var(--nav-room) + 32px);
   max-width: 760px;
   margin: 0 auto;
 }
-.head { padding: 8px 4px 12px; display: flex; align-items: flex-end; gap: 12px; }
-.head > div { flex: 1; }
+/* Every tab's top: a solid bar across the screen (learnings/ios-and-webkit.md: an installed app on
+   iOS 26 blurs the top edge unless one solid box sits there), where the small title fades in once
+   the big one has scrolled under it. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  /* Across the screen beside the rail (none on a phone); the page's scrollbar is hidden, so 100vw is
+     the width it has. */
+  width: calc(100vw - var(--rail, 0px));
+  margin-left: calc(50% - (100vw - var(--rail, 0px)) / 2);
+  height: calc(var(--top) + 44px);
+  padding-top: var(--top);
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  box-shadow: 0 1px 0 transparent;
+  transition: box-shadow 0.2s;
+}
+.topbar span { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; opacity: 0; translate: 0 4px; transition: opacity 0.2s, translate 0.25s var(--ease); }
+main.scrolled .topbar { box-shadow: 0 1px 0 var(--line); }
+main.scrolled .topbar span { opacity: 1; translate: none; }
+main.switching .topbar, main.switching .topbar span { transition: none; }
+.head { padding: 0 4px 12px; display: flex; align-items: flex-end; gap: 12px; }
+.head > div:not(.head-acts) { flex: 1; min-width: 0; }
 .head h1 { font-size: 34px; line-height: 1.05; letter-spacing: -0.03em; font-weight: 700; }
 .sub { margin-top: 4px; color: var(--ink2); font-size: 14px; }
 .h4 { font-size: 17px; font-weight: 600; margin: 26px 4px 10px; }
@@ -135,11 +162,10 @@ img { display: block; }
 .poster .fallback > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* ---------- the deck ---------- */
-.deck { position: relative; width: min(262px, 68vw); aspect-ratio: 2 / 3; margin: 4px auto 0; perspective: 1300px; }
+.deck { position: relative; width: min(262px, 68vw); aspect-ratio: 2 / 3; margin: 4px auto 0; }
 .card {
   position: absolute;
   inset: 0;
-  transform-style: preserve-3d;
   transform: translateY(calc(var(--i, 0) * 24px)) scale(calc(1 - var(--i, 0) * 0.05));
   transition: transform 0.55s var(--spring), opacity 0.35s;
   touch-action: pan-y;
@@ -154,13 +180,9 @@ img { display: block; }
   inset: 0;
   border-radius: 22px;
   overflow: hidden;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
   background: var(--card);
   box-shadow: 0 26px 50px -24px #000, 0 0 0 1px rgb(255 255 255 / 0.07);
 }
-.face.b { transform: rotateY(180deg); }
-.face.b .stamp { display: none; }
 .face::after { content: ''; position: absolute; inset: 0; background: var(--bg); opacity: calc(var(--i, 0) * 0.3); pointer-events: none; transition: opacity 0.4s; }
 .face > .poster { position: absolute; inset: 0; }
 .face .dim::after { content: ''; position: absolute; inset: 0; background: rgb(6 6 8 / 0.74); }
@@ -190,6 +212,12 @@ img { display: block; }
 .roll span { font-size: 15px; }
 @keyframes roll { from { transform: translateY(62%); } to { transform: translateY(-46%); } }
 .acts { display: flex; justify-content: center; gap: 12px; margin: 34px 0 4px; }
+/* How the deck works, under it until she has used it a few times. */
+.howto { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 26px 0 -14px; font-size: 13px; color: var(--ink2); }
+.howto i { font-style: normal; display: inline-flex; align-items: center; gap: 4px; }
+.howto i svg { width: 15px; height: 15px; }
+.howto i.ok { color: var(--ok); }
+.howto .sep { width: 3px; height: 3px; border-radius: 50%; background: var(--ink3); }
 .deck-empty { position: absolute; inset: 0; display: grid; place-items: center; }
 
 /* ---------- strips (Coming up, More like this) ---------- */
@@ -222,12 +250,35 @@ img { display: block; }
 .add::before { content: ''; position: absolute; inset: -6px; }
 .add svg, .in svg { width: 18px; height: 18px; }
 .in { color: var(--ok); }
-.q { position: sticky; top: 0; z-index: 4; margin: 0 calc(-1 * var(--pad)); padding: calc(var(--top) + 6px) var(--pad) 14px; background: linear-gradient(var(--bg) 72%, transparent); }
+/* The search field sticks under the top bar, on the same solid ground. */
+.q { position: sticky; top: calc(var(--top) + 44px); z-index: 11; width: 100vw; margin: 0 0 6px calc(50% - 50vw); padding: 2px max(var(--pad), calc(50vw - 380px + var(--pad))) 12px; background: var(--bg); }
 .q-icon { display: inline-flex; width: 20px; height: 20px; color: var(--mut); }
 .q-icon svg { width: 100%; height: 100%; }
 .clone { position: fixed; z-index: 60; overflow: hidden; pointer-events: none; }
 .clone > svg, .clone > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* The poster flying into a show page: inside the page, over its ground and under its text. */
+.clone.in-page { z-index: 1; }
+.clone > img { opacity: 1; }
+.clone-shade { position: absolute; inset: 38% 0 0; background: linear-gradient(transparent, var(--bg)); opacity: 0; }
 .group { font-size: 13px; font-weight: 600; color: var(--ink2); margin: 18px 4px 10px; display: flex; align-items: center; gap: 8px; }
+/* Small round buttons in a header (Library's filter, the view). */
+.head-acts { display: flex; gap: 8px; flex: none; padding-bottom: 2px; }
+.iconbtn { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.08); color: var(--ink); }
+.iconbtn::before { content: ''; position: absolute; inset: -4px; }
+.iconbtn svg { width: 20px; height: 20px; }
+.iconbtn.on { background: var(--ink); color: var(--bg); }
+/* Library: one section per list, the folded ones with a button for the rest. */
+.lsec { margin-bottom: 30px; }
+.lsec > h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 12px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.lsec > h2 span { font-size: 14px; font-weight: 500; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.more { display: inline-flex; align-items: center; gap: 4px; margin: 12px 4px 0; padding: 6px 0; border: 0; background: none; color: var(--ink2); font-size: 14px; font-weight: 500; }
+.more svg { width: 16px; height: 16px; transition: rotate 0.25s var(--ease); rotate: 90deg; }
+.more[aria-expanded='true'] svg { rotate: -90deg; }
+.filtered { display: flex; align-items: center; gap: 10px; margin: -2px 4px 18px; font-size: 14px; color: var(--ink2); }
+.filtered button { border: 0; background: none; padding: 4px 0; color: var(--amber); font-size: 14px; font-weight: 500; }
+.menu .choice { grid-template-columns: 24px minmax(0, 1fr); }
+.menu .tick { display: grid; place-items: center; color: var(--amber); }
+.menu .tick svg { color: var(--amber); }
 .group:first-child { margin-top: 0; }
 
 /* ---------- the index (look C's, in A's night) ---------- */
@@ -251,15 +302,21 @@ img { display: block; }
 
 /* ---------- the show page ---------- */
 .show { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; }
-.show-top { position: fixed; z-index: 26; top: calc(var(--top) + 8px); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; justify-content: space-between; pointer-events: none; }
-.show-top > * { pointer-events: auto; }
-.show-top::before { content: ''; position: fixed; z-index: -1; inset: 0 0 auto; height: calc(var(--top) + 64px); background: linear-gradient(var(--bg) 60%, transparent); opacity: 0; transition: opacity 0.25s; pointer-events: none; }
-.show-top.scrolled::before { opacity: 1; }
+/* The show page's top: the back button over the poster, and once the poster has scrolled away a
+   solid bar of the page's ground with the show's name. */
+.show-top { position: fixed; z-index: 26; inset: 0 0 auto; height: calc(var(--top) + 56px); padding: var(--top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 8px; pointer-events: none; background: transparent; box-shadow: 0 1px 0 transparent; transition: background 0.2s, box-shadow 0.2s; }
+.show-top > button { pointer-events: auto; }
+.show-top-t { font-size: 16px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; translate: 0 6px; transition: opacity 0.2s, translate 0.25s var(--ease); }
+.show-top.scrolled { background: var(--bg); box-shadow: 0 1px 0 var(--line); }
+.show-top.scrolled .show-top-t { opacity: 1; translate: none; }
+.show-top.scrolled .round { background: rgb(255 255 255 / 0.08); }
 .round { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 0; background: rgb(10 10 12 / 0.6); color: #fff; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .round svg { width: 22px; height: 22px; }
 .hero { position: relative; height: min(440px, 62svh); overflow: hidden; }
 .hero-in { position: absolute; inset: 0; transform-origin: 50% 60%; }
 .hero-in > .poster { position: absolute; inset: 0; }
+/* A poster cut to the hero keeps its top: a poster's printed title is at its foot, under the page's. */
+.hero-in > .poster > img, .clone > img { object-position: 50% 0; }
 .hero::after { content: ''; position: absolute; inset: auto 0 0; height: 62%; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
 .credov { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; overflow: hidden; text-align: center; background: rgb(6 6 8 / 0.6); }
 .body { position: relative; z-index: 2; margin-top: -96px; padding: 0 20px calc(var(--nav-room) + 32px); max-width: 720px; margin-inline: auto; }
@@ -307,17 +364,50 @@ img { display: block; }
 .ep.held .ck svg { transform: scale(1.2); }
 @keyframes pop { 40% { transform: scale(1.3); } }
 .tip { font-size: 13px; color: var(--ink3); margin-top: 14px; }
+/* Skeletons while a show loads: the shapes of what comes, so nothing jumps when it does. */
+.sk-show { display: grid; gap: 12px; padding-top: 6px; }
+.sk-show > :nth-child(2) { margin-bottom: 8px; }
+.sk-show > :nth-child(3) { margin: 4px 0 8px; }
+.sk-eps { display: grid; margin-top: 6px; }
+.sk-ep { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 10px; min-height: 58px; border-bottom: 1px solid var(--line); }
+.sk-ep > div { display: grid; gap: 6px; }
+.sk-ep > :last-child { justify-self: center; }
+.sk-where { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.tile ewo-skeleton:first-child { margin-bottom: 6px; }
 .sect { margin-top: 28px; }
 .sect > h2 { font-size: 17px; font-weight: 600; margin-bottom: 10px; }
 .stars { display: flex; gap: 2px; }
 .stars button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: rgb(255 255 255 / 0.3); padding: 0; }
 .stars button.on { color: var(--amber); }
 .stars svg { width: 26px; height: 26px; }
-.menu { display: grid; gap: 4px; padding: 4px 0; }
-.menu button, .menu .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 4px; border: 0; background: none; color: inherit; text-align: left; font-size: 16px; border-radius: 10px; }
-.menu button.danger { color: #ff8a8a; }
-.menu .row { justify-content: space-between; }
-.menu hr { border: 0; border-top: 1px solid var(--line2); margin: 6px 0; }
+/* A sheet's list of actions: an icon in one column, the words in the next, a line between rows. */
+.menu { display: grid; padding: 0 0 4px; }
+.menu button { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0 2px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; text-align: left; font-size: 16px; }
+.menu button:last-child { border-bottom: 0; }
+.menu button svg { width: 22px; height: 22px; color: var(--ink2); }
+.menu button.danger, .menu button.danger svg { color: #ff8a8a; }
+.menu p { color: var(--ink2); font-size: 15px; margin: 0 0 16px; }
+.menu .pair { display: grid; gap: 10px; }
+
+/* A sheet's heading (Folio's `heading` slot), as in the family's other sheets: the title, a quieter
+   line under it. */
+.sheet-h { display: grid; gap: 2px; }
+.sheet-h b { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.sheet-h small { font-size: 13px; font-weight: 500; color: var(--ink2); }
+
+/* A show's own actions, on its page: four tools in a row. */
+.tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 18px; }
+.tool { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 64px; padding: 8px 2px; border: 0; border-radius: 14px; background: rgb(255 255 255 / 0.06); color: var(--ink); font-size: 12px; font-weight: 500; line-height: 1.15; text-align: center; transition: background 0.2s, color 0.2s, scale 0.15s; }
+.tool svg { width: 22px; height: 22px; }
+.tool span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool[aria-pressed='true'] { background: color-mix(in srgb, var(--acc) 22%, transparent); color: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 55%, transparent); }
+.tool.plain[aria-pressed] { background: rgb(255 255 255 / 0.06); box-shadow: none; }
+.tool.plain[aria-pressed='false'] { color: var(--ink2); }
+.tool:disabled { opacity: 0.4; cursor: default; }
+.tool:active:not(:disabled) { scale: 0.96; }
+.foot-acts { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--line); }
+.linkish { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; font-size: 15px; color: #ff8a8a; }
+.linkish svg { width: 20px; height: 20px; }
 
 /* ---------- You ---------- */
 .panel { background: rgb(255 255 255 / 0.04); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
@@ -338,8 +428,12 @@ img { display: block; }
 .bars-l { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; font-size: 10px; color: var(--ink3); text-align: center; margin-top: 4px; }
 .code-box { font: 600 22px/1.3 var(--ewo-mono); letter-spacing: 0.06em; padding: 14px; border-radius: 12px; background: rgb(255 255 255 / 0.06); text-align: center; word-break: break-all; -webkit-user-select: all; user-select: all; }
 .svc { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; }
-.svc button { display: grid; justify-items: center; gap: 6px; padding: 10px 4px; border-radius: 14px; border: 1px solid var(--line2); background: none; color: var(--ink2); font-size: 12px; line-height: 1.2; text-align: center; }
+.svc button { position: relative; display: grid; justify-items: center; gap: 6px; padding: 10px 4px; border-radius: 14px; border: 1px solid var(--line2); background: none; color: var(--ink2); font-size: 12px; line-height: 1.2; text-align: center; transition: border-color 0.15s, background 0.15s, color 0.15s; }
 .svc button[aria-pressed='true'] { border-color: var(--amber); background: rgb(244 162 89 / 0.12); color: #fff; }
+/* A chosen service gets a tick in its corner, so it reads as chosen without moving. */
+.svc-tick { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--amber); color: #1a0f05; opacity: 0; scale: 0.6; transition: opacity 0.15s, scale 0.25s var(--spring); }
+.svc-tick svg { width: 12px; height: 12px; }
+.svc button[aria-pressed='true'] .svc-tick { opacity: 1; scale: 1; }
 .mine-logos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink2); margin-top: 18px; }
 .links a { color: var(--ink2); }
@@ -450,8 +544,6 @@ ewo-toaster { inset: auto 0 calc(var(--tabs) + 12px) 0; }
   .chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 24px 16px; }
   .lsec { margin-bottom: 34px; }
-  .lsec > h2 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; font-size: 18px; font-weight: 600; }
-  .lsec > h2 span { font-size: 14px; font-weight: 500; color: var(--ink3); }
   .idx.cols { padding-right: 0; columns: 2; column-gap: 56px; }
   .idx.cols > .L:first-child { margin-top: 0; }
   .idx.cols .L { break-after: avoid; break-inside: avoid; }

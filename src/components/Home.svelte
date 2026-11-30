@@ -1,7 +1,10 @@
 <script lang="ts">
-  // Up next: the deck of poster cards (look A). Swipe right or Watched: the card turns over to the
-  // next episode; at a season's end the credits roll on its back first. Swipe left or Later: the show
-  // goes to the back. A tap opens the show. Under it, what's coming up.
+  // Up next: the deck of poster cards (look A). Swipe right or Watched: the card flies off to the
+  // right and the show's next episode is dealt onto the deck in its place; at a season's end a card
+  // with the credits comes first. Swipe left or Later: the show goes to the back. A tap opens the
+  // show. Until she has used it a few times, a line under the deck says how, and the first time the
+  // top card shows the two ways once. Under it, what's coming up. Nothing turns in 3D: WebKit drew
+  // the turned card's front through its back, mirrored (the user, 2026-11-30).
   import { tick as settle } from 'svelte';
   import { fade } from 'svelte/transition';
   import { lib } from '../lib/library.svelte.ts';
@@ -27,8 +30,17 @@
   let busy = $state(false);
   let frozen = $state<number[] | null>(null);
   let fronts = $state<Record<number, Face>>({});
-  let backs = $state<Record<number, Face>>({});
   const els: Record<number, HTMLElement> = {};
+
+  // How often she has swiped or pressed Watched/Later: the hint goes after three.
+  const USES = 'seriatim:deck-uses';
+  let uses = $state(Number(localStorage.getItem(USES)) || 0);
+  function used() {
+    uses += 1;
+    try {
+      localStorage.setItem(USES, String(uses));
+    } catch {}
+  }
 
   const order = $derived(frozen ?? deckOrder());
   const top = $derived(order.slice(0, 4));
@@ -102,17 +114,36 @@
     return () => (gone = true);
   });
 
-  const T3 = (deg: number) => `translate(0px, 0px) rotate(0deg) rotateY(${deg}deg)`;
-  const turn = (card: HTMLElement, from: string, deg: number) =>
-    card.animate([{ transform: from }, { transform: T3(deg) }], { duration: RM() ? 1 : 760, easing: 'cubic-bezier(.25,1.25,.45,1)', fill: 'forwards' }).finished;
+  // The card leaves to one side; a card is dealt onto the deck from just below, where the next one
+  // waits; a card with the credits lifts away.
   const fly = (card: HTMLElement, dir: number) =>
     card.animate(
       [
-        { transform: card.style.transform || T3(0), opacity: 1 },
-        { transform: `translate(${dir * 520}px, -50px) rotate(${dir * 26}deg) rotateY(0deg)`, opacity: 0 },
+        { transform: card.style.transform || 'none', opacity: 1 },
+        { transform: `translate(${dir * 520}px, -50px) rotate(${dir * 26}deg)`, opacity: 0 },
       ],
       { duration: RM() ? 1 : 420, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' },
     ).finished;
+  const lift = (card: HTMLElement) =>
+    card.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-36px) scale(1.04)', opacity: 0 }], { duration: RM() ? 1 : 340, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).finished;
+  /** Deals the card's new face in; whatever held it off the deck (the flight) stops underneath. */
+  async function deal(card: HTMLElement) {
+    const held = card.getAnimations();
+    card.style.transform = '';
+    card.style.setProperty('--ok-o', '0');
+    card.style.setProperty('--no-o', '0');
+    // Opaque within the first quarter, so the card under it never shows through its text for long.
+    const a = card.animate(
+      [
+        { transform: 'translateY(22px) scale(0.95)', opacity: 0, easing: 'cubic-bezier(.2,.9,.25,1.08)' },
+        { opacity: 1, offset: 0.22 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: RM() ? 1 : 440, fill: 'backwards' },
+    );
+    held.forEach((x) => x.cancel());
+    await a.finished.catch(() => undefined);
+  }
 
   async function watched(id: number) {
     const card = els[id];
@@ -121,6 +152,7 @@
     const ep = p.next;
     if (!card || !show || !ep || busy) return;
     busy = true;
+    used();
     frozen = order.slice();
     fronts[id] = faceFor(id)!;
     const run = lib.entry(id)?.run ?? 0;
@@ -128,35 +160,33 @@
     const after = lib.progress(id);
     const seen = lib.seen(id);
     const done = seasonEps(id, ep.s).every((x) => seen.has(key(x.s, x.e)) || !x.air || x.air > lib.day) && !seasonEps(id, ep.s).some((x) => !x.air || x.air > lib.day);
-    const from = card.style.transform ? `${card.style.transform} rotateY(0deg)` : T3(0);
+    card.style.transition = 'none';
+    card.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     card.style.setProperty('--ok-o', '1');
     card.style.setProperty('--no-o', '0');
-    card.style.transition = 'none';
+    let gone = false;
     try {
+      await fly(card, 1);
       if (done) {
-        backs[id] = credits(id, ep.s);
+        fronts[id] = credits(id, ep.s);
         await settle();
-        await turn(card, from, 180);
+        await deal(card);
         await wait(RM() ? 900 : 2800);
-        if (after.next) {
-          fronts[id] = faceFor(id)!;
-          await settle();
-          await turn(card, T3(180), 360);
-        } else await fly(card, 1);
-      } else if (after.next) {
-        backs[id] = faceFor(id)!;
-        await settle();
-        await turn(card, from, 180);
+        await lift(card);
+      }
+      if (after.next) {
         fronts[id] = faceFor(id)!;
         await settle();
-      } else await fly(card, 1);
+        await deal(card);
+      } else gone = true;
     } finally {
-      card.getAnimations().forEach((a) => a.cancel());
+      // A card that left the deck stays off it until the deck lets it go (cancelling its flight
+      // here would show it for a frame).
+      if (!gone) card.getAnimations().forEach((a) => a.cancel());
       card.style.transform = '';
       card.style.transition = '';
       card.style.setProperty('--ok-o', '0');
       delete fronts[id];
-      delete backs[id];
       frozen = null;
       busy = false;
     }
@@ -174,14 +204,17 @@
     const card = els[id];
     if (!card || busy) return;
     busy = true;
+    used();
     frozen = order.slice();
-    card.style.setProperty('--no-o', '0');
+    card.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    card.style.setProperty('--no-o', '1');
     try {
       await fly(card, -1);
     } finally {
       lib.sendBack(id);
       card.getAnimations().forEach((a) => a.cancel());
       card.style.transform = '';
+      card.style.setProperty('--no-o', '0');
       frozen = null;
       busy = false;
     }
@@ -197,6 +230,8 @@
     // Android's back gesture starts at the screen's edge: leave it alone.
     if (e.clientX < 24 || e.clientX > innerWidth - 24) return;
     drag = { card, id: Number(card.dataset.id), x0: e.clientX, y0: e.clientY, dx: 0, moved: false, pointer: e.pointerId, hist: [[performance.now(), 0]] };
+    // Her finger takes over from the hint's little show.
+    card.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     card.setPointerCapture(e.pointerId);
     card.style.transition = 'none';
   }
@@ -247,7 +282,6 @@
     card.style.transition = 'none';
     if (kind === 'watch') {
       card.style.transform = 'translate(26px, -4px) rotate(2deg)';
-      card.style.setProperty('--ok-o', '0.6');
       void watched(id);
     } else {
       card.style.transform = 'translate(-20px, -4px) rotate(-2deg)';
@@ -278,6 +312,31 @@
       openShow(id, els[id]?.querySelector('.face .poster'));
     }
   }
+
+  // The first time: the top card leans right with its Watched stamp, then left with Later.
+  let nudged = false;
+  $effect(() => {
+    if (!active || nudged || uses > 0 || !top.length || RM()) return;
+    nudged = true;
+    const timer = setTimeout(() => {
+      const card = els[top[0]];
+      if (!card || busy || drag) return;
+      const o = { duration: 1900, easing: 'cubic-bezier(.45,0,.55,1)' };
+      card.animate(
+        [
+          { transform: 'none' },
+          { transform: 'translate(38px, -4px) rotate(3.5deg)', offset: 0.25 },
+          { transform: 'none', offset: 0.5 },
+          { transform: 'translate(-38px, -4px) rotate(-3.5deg)', offset: 0.75 },
+          { transform: 'none' },
+        ],
+        o,
+      );
+      card.querySelector('.stamp.ok')?.animate([{ opacity: 0 }, { opacity: 0.9, offset: 0.25 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }], o);
+      card.querySelector('.stamp.no')?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 0.9, offset: 0.75 }, { opacity: 0 }], o);
+    }, 1100);
+    return () => clearTimeout(timer);
+  });
 
   const back = $derived.by(() => {
     if (order.length) return null;
@@ -324,6 +383,7 @@
 <svelte:window onkeydown={onWindowKey} />
 
 <section class="view" aria-labelledby="home-h">
+  <div class="topbar" aria-hidden="true"><span>{t('home.title')}</span></div>
   <header class="head">
     <div>
       <h1 id="home-h">{t('home.title')}</h1>
@@ -360,10 +420,7 @@
             bind:this={els[id]}
             in:fade={{ duration: RM() ? 0 : 420 }}
           >
-            <div class="face f">{#if front.kind === 'ep'}{@render epFace(id, front)}{:else}{@render credFace(id, front)}{/if}</div>
-            <div class="face b">
-              {#if backs[id]?.kind === 'ep'}{@render epFace(id, backs[id] as EpFace)}{:else if backs[id]?.kind === 'cred'}{@render credFace(id, backs[id] as CredFace)}{/if}
-            </div>
+            <div class="face">{#if front.kind === 'ep'}{@render epFace(id, front)}{:else}{@render credFace(id, front)}{/if}</div>
           </div>
         {/if}
       {/each}
@@ -380,6 +437,9 @@
         </div>
       {/if}
     </div>
+    {#if top.length && uses < 3 && !ui.wide}
+      <p class="howto" transition:fade={{ duration: 200 }}><span>{t('home.swipe')}</span><i>{@html I.left}{t('home.later')}</i><span class="sep" aria-hidden="true"></span><i class="ok">{t('home.watched')}{@html I.right}</i></p>
+    {/if}
     {#if top.length}
       <div class="acts">
         <ewo-button size="lg" onclick={() => act('later')}>{@html slot(I.clock)}{t('home.later')}{#if ui.wide}<kbd class="kbd" aria-hidden="true">←</kbd>{/if}</ewo-button>
