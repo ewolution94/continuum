@@ -130,10 +130,16 @@
       clone.className = 'clone in-page';
       const copy = posterCopy(from);
       clone.append(copy);
+      // On the phone the header's picture fades into the page at its foot (a mask). The copy flies
+      // with that mask, under a plain copy that fades away as it lands, so the fade comes up on the way.
+      // Never a dark layer over the picture: Safari clips stacked layers one at a time at an edge
+      // between pixels, and a bright poster's foot lit up as a flickering line (The Office, 2026-12-01).
+      const plain = ui.wide ? null : posterCopy(from);
+      if (plain) {
+        clone.classList.add('fades');
+        clone.append(plain);
+      }
       Object.assign(clone.style, { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px`, borderRadius: radius });
-      const shade = document.createElement('i');
-      shade.className = 'clone-shade';
-      clone.append(shade);
       scroller.append(clone);
       land = ui.wide ? (heroIn.parentElement ?? heroIn) : heroIn;
       land.style.visibility = 'hidden';
@@ -152,17 +158,19 @@
           const r = heroIn.getBoundingClientRect();
           (fly.effect as KeyframeEffect).setKeyframes([start, { ...end, left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` }]);
         };
-        // The header's shade comes up as it lands, so the copy and the header match at the swap.
-        if (!ui.wide) shade.animate([{ opacity: 0 }, { opacity: 1 }], o);
+        // The header's fade comes up as it lands, so the copy and the header match at the swap.
+        plain?.animate([{ opacity: 1 }, { opacity: 0 }], o);
         // A deck card flies whole: its writing (title, episode, progress) fades off the poster as it
         // lifts, instead of vanishing the moment it's tapped. Only a card's: a plain poster's parts are
         // its picture, which faded too and left an empty frame flying (2026-11-30).
         // From where each part is (the swipe stamps are hidden: from 1 they lit up mid-flight).
-        if (!copy.matches('.poster'))
-          for (const part of copy.children) {
+        for (const c of [copy, plain]) {
+          if (!c || c.matches('.poster')) continue;
+          for (const part of c.children) {
             const o = Number(getComputedStyle(part).opacity);
             if (!part.matches('.poster') && o > 0) part.animate([{ opacity: o }, { opacity: 0 }], { duration: 220, easing: 'ease-out', fill: 'forwards' });
           }
+        }
         fly.finished
           .then(() => {
             if (land) land.style.visibility = '';
