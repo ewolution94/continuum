@@ -365,19 +365,33 @@ main.switching .topbar, main.switching .topbar span { transition: none; }
 .sh { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; margin: 14px 0 2px; font-size: 13px; color: var(--ink2); }
 .sh-acts { display: flex; margin-inline-start: auto; }
 .eps { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.ep { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ep { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 0 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .ep.has-still { grid-template-columns: 26px 96px minmax(0, 1fr) 44px; }
 .en { font-variant-numeric: tabular-nums; color: var(--ink3); font-weight: 600; text-align: right; }
-.ett { display: grid; }
-.ett b { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ett small { font-size: 12px; color: rgb(255 255 255 / 0.58); }
-.ett p { font-size: 13px; color: var(--ink2); line-height: 1.4; margin-top: 4px; }
-.ett .when { justify-self: start; border: 0; background: none; padding: 2px 0; margin: -2px 0; font: inherit; color: inherit; text-decoration: underline dotted rgb(255 255 255 / 0.35); text-underline-offset: 3px; cursor: pointer; }
+.ett { display: grid; gap: 2px; min-width: 0; }
+.ett b { display: flex; align-items: center; gap: 3px; min-width: 0; font-size: 15px; font-weight: 500; }
+.ett b > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ett b > svg { flex: none; width: 15px; height: 15px; color: var(--ink3); rotate: 90deg; transition: rotate 0.25s var(--ease); }
+.ep.open .ett b > svg { rotate: -90deg; }
+.ett small { font-size: 12.5px; color: rgb(255 255 255 / 0.58); }
+.ett p, .fold p { font-size: 13px; color: var(--ink2); line-height: 1.45; margin-top: 4px; }
+/* The row is one button (its tick aside), laid over it; what it unfolds sits above it again. */
+.ep-tap { position: absolute; inset: 0 44px 0 0; border: 0; padding: 0; background: none; border-radius: 10px; cursor: pointer; touch-action: manipulation; transition: background-color 0.15s; }
+.ep-tap:active { background: rgb(255 255 255 / 0.04); }
+@media (hover: hover) { .ep-tap:hover { background: rgb(255 255 255 / 0.025); } }
+.ep-tap:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.ep :is(.gap, .fold button) { position: relative; z-index: 1; }
+.fold { grid-column: 2 / -1; display: grid; gap: 10px; padding-top: 8px; }
+.fold p { margin: 0; }
+.fold-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fold-acts button, .fold .spoil { justify-self: start; display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 14px 0 12px; border-radius: 99px; border: 1px solid var(--line2); background: none; color: var(--ink); font-size: 13.5px; font-weight: 500; white-space: nowrap; touch-action: manipulation; }
+.fold-acts svg { width: 16px; height: 16px; color: var(--ink2); }
+.fold .spoil { padding-inline: 14px; color: var(--ink2); }
+.fold :is(.fold-acts button, .spoil):active { background: rgb(255 255 255 / 0.06); }
 /* The offer to tick the episodes skipped: a small pill in the show's colour, in the row it's about. */
 .ett .gap { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 6px 11px 6px 9px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--acc) 55%, transparent); background: color-mix(in srgb, var(--acc) 16%, transparent); color: var(--ink); font-size: 12.5px; font-weight: 600; white-space: nowrap; animation: gap-in 0.36s var(--spring) both; touch-action: manipulation; }
 .ett .gap svg { width: 14px; height: 14px; color: var(--acc); }
 @keyframes gap-in { from { opacity: 0; transform: translateY(-4px) scale(0.92); } }
-.ett .reveal { justify-self: start; border: 0; background: none; padding: 2px 0; font-size: 12px; color: var(--ink3); text-decoration: underline dotted; text-underline-offset: 3px; }
 .still { position: relative; width: 96px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--raise); }
 .still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s ease; }
 .still img.shown { opacity: 1; }
@@ -416,7 +430,7 @@ main.switching .topbar, main.switching .topbar span { transition: none; }
 .sk-show > :nth-child(2) { margin-bottom: 8px; }
 .sk-show > :nth-child(3) { margin: 4px 0 8px; }
 .sk-eps { display: grid; margin-top: 6px; }
-.sk-ep { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 10px; min-height: 58px; border-bottom: 1px solid var(--line); }
+.sk-ep { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 10px; min-height: 64px; border-bottom: 1px solid var(--line); }
 .sk-ep > div { display: grid; gap: 6px; }
 .sk-ep > :last-child { justify-self: center; }
 .sk-where { display: flex; align-items: center; gap: 10px; min-height: 44px; }

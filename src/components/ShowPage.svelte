@@ -6,9 +6,10 @@
   // it; hold and drag to tick several. At a season's end the credits roll over the poster. What
   // hasn't loaded yet shows as skeletons; the page slides away when she goes back.
   import { onMount, untrack } from 'svelte';
+  import { slide } from 'svelte/transition';
   import { lib, type Show, type Provider } from '../lib/library.svelte.ts';
   import { loadShow, addShow } from '../lib/shows.ts';
-  import { code, fmtDay, fmtWhen, hm, t } from '../lib/i18n.svelte.ts';
+  import { code, fmtDate, fmtDay, fmtWhen, hm, t } from '../lib/i18n.svelte.ts';
   import { artOf, FONTS } from '../lib/poster.ts';
   import { glow, glowNow } from '../lib/colour.ts';
   import { CK, I, slot } from '../lib/icons.ts';
@@ -64,7 +65,18 @@
 
   let similar = $state<{ id: number; title: string; poster: string | null; art: null; year: number | null }[]>([]);
   let similarLoading = $state(true);
+  // A tap on a row (its tick aside) unfolds it: the summary, the day, Everything up to here. Folding it
+  // hides a summary she opened again; an unseen episode's stays behind a button (it would spoil it).
+  let unfolded = $state(new Set<string>());
   let revealed = $state(new Set<string>());
+  function fold(k: string) {
+    const next = new Set(unfolded);
+    if (next.delete(k)) {
+      const shut = new Set(revealed);
+      if (shut.delete(k)) revealed = shut;
+    } else next.add(k);
+    unfolded = next;
+  }
   // The summaries, stills and services come with the full copy; until then (or offline) the slim one.
   const ready = $derived(!!full || failed);
   let hold = $state<{ s: number; e: number; title: string; on: boolean } | null>(null);
@@ -459,11 +471,19 @@
     }
     hold = null;
     if (kind === 'off') return untick([[h.s, h.e]]);
-    if (kind === 'upto') {
-      const list = upTo(show!, seen, h.s, h.e, { specials }) as [number, number][];
-      return tick(list, lib.day, list.length > 1 ? t('toast.upto', { n: list.length, code: code(h.s, h.e) }) : undefined);
-    }
+    if (kind === 'upto') return upToHere(h.s, h.e);
     tick([[h.s, h.e]], kind === 'today' ? lib.day : dayBefore(lib.day));
+  }
+  const behindHere = (s: number, e: number) => upTo(show!, seen, s, e, { specials }) as [number, number][];
+  function upToHere(s: number, e: number) {
+    const list = behindHere(s, e);
+    tick(list, lib.day, list.length > 1 ? t('toast.upto', { n: list.length, code: code(s, e) }) : undefined);
+  }
+  // From an unfolded row: straight to the day, the one she watched it on or yesterday.
+  function pickFor(s: number, e: number, day: string | null) {
+    openHold(s, e);
+    pickDay = day ?? dayBefore(lib.day);
+    picking = true;
   }
   function saveDay() {
     const h = hold;
@@ -653,9 +673,12 @@
       {@const on = paint?.keys.has(k) ? paint.on : seen.has(k)}
       {@const fut = !isAired(ep[2])}
       {@const day = lib.dayOf(id, current, ep[0], run)}
-      {@const open = lib.settings.summaries || revealed.has(k)}
       {@const still = ep[5] && (lib.settings.stills || seen.has(k)) ? ep[5] : null}
-      <li class="ep" class:on class:fut class:held={paint?.keys.has(k)} class:pop={paint?.keys.has(k)} class:has-still={framed}>
+      {@const title = ep[1] || code(current, ep[0])}
+      <!-- An episode to come unfolds only for a summary kept behind its button. -->
+      {@const foldable = !fut || (!!ep[4] && !lib.settings.summaries)}
+      {@const open = foldable && unfolded.has(k)}
+      <li class="ep" class:on class:fut class:open class:held={paint?.keys.has(k)} class:pop={paint?.keys.has(k)} class:has-still={framed}>
         <span class="en">{ep[0]}</span>
         {#if framed}
           <span class="still" class:develop={still && developing.has(k)} style:--d={developing.has(k) ? `${developing.get(k)! * 70}ms` : null}>
@@ -664,27 +687,43 @@
           </span>
         {/if}
         <span class="ett">
-          <b>{ep[1] || code(current, ep[0])}</b>
+          <b><span>{title}</span>{#if foldable}{@html I.chevron}{/if}</b>
           <small>
-            {#if day}<button class="when" onclick={() => openHold(current, ep[0])}>{t('show.ep.watched', { day: fmtDay(day, true) })}</button>{:else if fut}{ep[2] ? t('show.airs', { day: fmtWhen(ep[2], lib.day, true) }) : t('show.tba')}{:else}{t('show.ep.meta', { m: ep[3] ?? show.runtime ?? 45, day: fmtDay(ep[2]!, true) })}{/if}
+            {#if day}{t('show.ep.watched', { day: fmtDate(day) })}{:else if fut}{ep[2] ? t('show.airs', { day: fmtWhen(ep[2], lib.day, true) }) : t('show.tba')}{:else}{t('show.ep.meta', { m: ep[3] ?? show.runtime ?? 45, day: fmtDate(ep[2]!) })}{/if}
           </small>
-          {#if ep[4]}
-            {#if open}<p>{ep[4]}</p>{:else}<button class="reveal" onclick={() => (revealed = new Set(revealed).add(k))}>{seen.has(k) ? t('show.summary') : t('show.summary.hidden')}</button>{/if}
-          {/if}
+          {#if ep[4] && lib.settings.summaries}<p>{ep[4]}</p>{/if}
           {#if gap?.k === k}
             <button class="gap" onclick={fillGap}>{@html I.stack}{gapLabel}</button>
           {/if}
         </span>
+        {#if foldable}
+          <!-- The whole row but its tick, over the rest (the buttons inside sit above it). -->
+          <button class="ep-tap" aria-expanded={open} aria-label={t('show.ep.more', { title })} onclick={() => fold(k)}></button>
+        {/if}
         <button
           class="ck"
           data-press="own"
           data-s={current}
           data-e={ep[0]}
-          aria-label={t('show.ep.tick', { title: ep[1] || code(current, ep[0]) })}
+          aria-label={t('show.ep.tick', { title })}
           aria-pressed={on}
           disabled={fut}
           onclick={(e) => keyTick(e, current, ep[0])}>{@html CK}</button
         >
+        {#if open}
+          {@const earlier = fut ? 0 : behindHere(current, ep[0]).filter(([s, e]) => s !== current || e !== ep[0]).length}
+          <div class="fold" transition:slide={{ duration: RM() ? 0 : 220 }}>
+            {#if ep[4] && !lib.settings.summaries}
+              {#if seen.has(k) || revealed.has(k)}<p>{ep[4]}</p>{:else}<button class="spoil" onclick={() => (revealed = new Set(revealed).add(k))}>{t('show.summary.show')}</button>{/if}
+            {/if}
+            {#if !fut}
+              <div class="fold-acts">
+                <button onclick={() => pickFor(current, ep[0], day)}>{@html I.cal}{seen.has(k) ? t('show.ep.day') : t('show.ep.another')}</button>
+                {#if earlier}<button onclick={() => upToHere(current, ep[0])}>{@html I.stack}{t('hold.upto')}</button>{/if}
+              </div>
+            {/if}
+          </div>
+        {/if}
       </li>
     {/each}
   </ol>

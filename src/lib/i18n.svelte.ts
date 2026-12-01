@@ -101,7 +101,7 @@ export const fmtDay = (day: string, year = false) => {
   return year || otherYear(d) ? `${out} ${d.getFullYear()}` : out;
 };
 
-/** "3 Dec 2026" */
+/** "3 Dec 2026": a show's episode list, where the year matters and the weekday doesn't (it wrapped the line). */
 export const fmtDate = (day: string) => dayOf(day).toLocaleDateString(locale() === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const fmtMonth = (day: string) => dayOf(day).toLocaleDateString(locale() === 'de' ? 'de-DE' : 'en-GB', { month: 'short' });
