@@ -125,6 +125,32 @@ export function deckOrder(): number[] {
   return out;
 }
 
+/** Shows a stretch of quiet makes a show stalled: no tick and no new episode for this many days. */
+export const STALL_DAYS = 30;
+
+/**
+ * Up next's shows nothing has happened in for a while (no tick, no new episode since), the quietest
+ * first, with the weeks: Up next offers to pause one, so the deck holds what she's really watching.
+ */
+export function stalled(order: number[], now = Date.now()) {
+  const out: { id: number; weeks: number }[] = [];
+  for (const id of order) {
+    const next = lib.progress(id).next;
+    const fresh = next?.air ? new Date(`${next.air}T08:00:00`).getTime() : 0;
+    const days = Math.floor((now - Math.max(lib.entry(id)?.touched ?? now, fresh)) / 864e5);
+    if (days >= STALL_DAYS) out.push({ id, weeks: Math.floor(days / 7) });
+  }
+  return out.sort((a, b) => b.weeks - a.weeks);
+}
+
+/** Shows on her list she hasn't started, the ones on her services first, then the newest. */
+export function wantList() {
+  return libraryShows()
+    .filter(([s]) => lib.progress(s.id).list === 'want')
+    .sort(([a, ea], [b, eb]) => Number(lib.onHers(b.providers).length > 0) - Number(lib.onHers(a.providers).length > 0) || eb.added - ea.added)
+    .map(([s]) => s.id);
+}
+
 /** The next few episodes to come out of her shows, soonest first. */
 export function comingUp(limit = 10) {
   const out: { id: number; s: number; e: number; air: string }[] = [];

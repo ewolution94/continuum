@@ -9,7 +9,7 @@
   import { fade } from 'svelte/transition';
   import { lib } from '../lib/library.svelte.ts';
   import { code, fmtAgenda, fmtWhen, hm, t } from '../lib/i18n.svelte.ts';
-  import { comingUp, deckOrder, minutesLeft } from '../lib/shows.ts';
+  import { comingUp, deckOrder, minutesLeft, stalled, subLine, wantList } from '../lib/shows.ts';
   import { artOf } from '../lib/poster.ts';
   import { FONTS } from '../lib/poster.ts';
   import { glow, glowNow } from '../lib/colour.ts';
@@ -338,6 +338,33 @@
     return () => clearTimeout(timer);
   });
 
+  // Caught up: a few shows from her list to start, the ones on her services first.
+  const picks = $derived(top.length ? [] : wantList().slice(0, 3));
+
+  // A show nothing has happened in for weeks: an offer to pause it, one at a time. "Keep it" holds
+  // until she ticks it again (the offer remembers when she last had).
+  const KEPT = 'continuum:stall-kept';
+  let kept = $state<Record<number, number>>(readKept());
+  function readKept(): Record<number, number> {
+    try {
+      return JSON.parse(localStorage.getItem(KEPT) ?? '{}') ?? {};
+    } catch {
+      return {};
+    }
+  }
+  const stall = $derived(active && !busy && top.length ? (stalled(order).find((x) => kept[x.id] !== lib.entry(x.id)?.touched) ?? null) : null);
+  function keepIt(id: number) {
+    kept = { ...kept, [id]: lib.entry(id)?.touched ?? 0 };
+    try {
+      localStorage.setItem(KEPT, JSON.stringify(kept));
+    } catch {}
+  }
+  function pauseIt(id: number) {
+    const title = lib.shows[id]?.title ?? '';
+    lib.apply({ t: 'state', show: id, state: 'paused' });
+    say(t('toast.paused', { title }), () => lib.apply({ t: 'state', show: id, state: null }));
+  }
+
   const back = $derived.by(() => {
     if (order.length) return null;
     const next = soon[0];
@@ -399,7 +426,7 @@
   {:else}
     <div class="up"><div class="up-deck">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="deck" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+    <div class="deck" class:idle={!top.length} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
       {#each top as id, i (id)}
         {@const show = lib.shows[id]}
         {@const front = fronts[id] ?? faceFor(id)}
@@ -427,12 +454,26 @@
       {#if !top.length}
         <div class="deck-empty">
           {#if unstarted && !Object.keys(lib.entries).some((id) => lib.progress(Number(id)).watched > 0)}
-            <ewo-empty heading={t('home.start')}>
+            <ewo-empty compact={picks.length > 0} heading={t('home.start')}>
               {t('home.start.body')}
-              <ewo-button slot="actions" onclick={() => go('/library')}>{@html slot(I.grid)}{t('home.start.list')}</ewo-button>
+              {#if !picks.length}<ewo-button slot="actions" onclick={() => go('/library')}>{@html slot(I.grid)}{t('home.start.list')}</ewo-button>{/if}
             </ewo-empty>
           {:else}
-            <ewo-empty heading={t('home.caught')}>{back ? t('home.caught.back', back) : t('home.caught.find')}</ewo-empty>
+            <ewo-empty compact={picks.length > 0} heading={t('home.caught')}>{back ? t('home.caught.back', back) : t('home.caught.find')}</ewo-empty>
+          {/if}
+          {#if picks.length}
+            <div class="picks">
+              <h2 class="group">{t('home.picks')}</h2>
+              <div class="picks-r">
+                {#each picks as id (id)}
+                  {@const show = lib.shows[id]}
+                  <a class="tile" href="/show/{id}" onclick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); openShow(id, e.currentTarget.querySelector('.poster')); }}>
+                    <Poster {show} size="w185" />
+                    <small>{subLine(id)}</small>
+                  </a>
+                {/each}
+              </div>
+            </div>
           {/if}
         </div>
       {/if}
@@ -444,6 +485,16 @@
       <div class="acts">
         <ewo-button size="lg" onclick={() => act('later')}>{@html slot(I.clock)}{t('home.later')}{#if ui.wide}<kbd class="kbd" aria-hidden="true">←</kbd>{/if}</ewo-button>
         <ewo-button size="lg" variant="primary" onclick={() => act('watch')}>{@html slot(I.check)}{t('home.watched')}{#if ui.wide}<kbd class="kbd" aria-hidden="true">→</kbd>{/if}</ewo-button>
+      </div>
+    {/if}
+    {#if stall}
+      {@const id = stall.id}
+      <div class="stall" transition:fade={{ duration: RM() ? 0 : 200 }}>
+        <p>{t('home.stall', { title: lib.shows[id]?.title ?? '', n: stall.weeks })}</p>
+        <div class="stall-a">
+          <ewo-button size="sm" variant="quiet" onclick={() => keepIt(id)}>{t('home.stall.keep')}</ewo-button>
+          <ewo-button size="sm" onclick={() => pauseIt(id)}>{@html slot(I.pause)}{t('home.stall.pause')}</ewo-button>
+        </div>
       </div>
     {/if}
     </div>

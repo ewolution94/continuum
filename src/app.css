@@ -225,6 +225,17 @@ main.switching .topbar, main.switching .topbar span { transition: none; }
 .howto i.ok { color: var(--ok); }
 .howto .sep { width: 3px; height: 3px; border-radius: 50%; background: var(--ink3); }
 .deck-empty { position: absolute; inset: 0; display: grid; place-items: center; }
+/* Caught up: the deck's frame goes, and a few shows from her list wait under the note. */
+.deck.idle { width: auto; max-width: 420px; aspect-ratio: auto; }
+.deck.idle .deck-empty { position: static; place-items: stretch; padding-top: 10px; }
+.picks { margin-top: 20px; }
+.picks .group { margin: 0 2px 10px; }
+.picks-r { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.picks-r .tile { width: auto; }
+/* A show that stalled: the offer to pause it, under the deck. */
+.stall { display: grid; gap: 10px; max-width: 420px; margin: 22px auto 0; padding: 14px 14px 10px 16px; border: 1px solid var(--line); border-radius: 16px; background: rgb(255 255 255 / 0.04); }
+.stall p { font-size: 14px; line-height: 1.45; color: var(--ink2); }
+.stall-a { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* ---------- strips (Coming up, More like this) ---------- */
 .strip { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad) 6px; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -480,6 +491,22 @@ main.switching .topbar, main.switching .topbar span { transition: none; }
 .rows > *:last-child { border-bottom: 0; }
 .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .kv small { color: var(--ink2); font-size: 13px; }
+/* You: Recently watched, a line per day and show; the cross takes a line back (with Undo). */
+.diary { padding: 4px 6px 8px 16px; }
+.dd { font-size: 13px; font-weight: 600; color: var(--ink3); margin: 14px 0 2px; }
+.dl { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 4px; }
+.dl + .dl { border-top: 1px solid var(--line); }
+.dl > a { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; padding: 8px 0; color: inherit; text-decoration: none; }
+.poster.dp { width: 32px; aspect-ratio: 2 / 3; border-radius: 6px; }
+.dl span { display: grid; min-width: 0; line-height: 1.3; }
+.dl span > b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl small { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl small .code { font-weight: 600; }
+.dx { width: 44px; height: 44px; display: grid; place-items: center; border: 0; padding: 0; background: none; border-radius: 50%; color: var(--ink3); touch-action: manipulation; }
+.dx svg { width: 16px; height: 16px; }
+.dx:active { background: rgb(255 255 255 / 0.06); color: var(--ink); }
+.dmore { margin-top: 6px; }
+.data-a { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Three across, or two when the time watched stays hidden. */
 .nums { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
 .num { padding: 14px 12px; border-radius: 16px; background: rgb(255 255 255 / 0.05); }

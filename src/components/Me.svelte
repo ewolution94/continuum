@@ -2,10 +2,12 @@
   // You: her numbers, her settings (services first), and the account: passkeys, a code for another
   // device, the recovery code, invites, where she's signed in. A guest sees how to sign in instead.
   import { lib, type Provider } from '../lib/library.svelte.ts';
-  import { fmtDay, fmtMonth, hm, languagePick, locale, num, setLanguage, t, type Pick } from '../lib/i18n.svelte.ts';
+  import { code, fmtDay, fmtMonth, fmtWhen, hm, languagePick, locale, num, setLanguage, t, type Pick } from '../lib/i18n.svelte.ts';
   import Credits from './Credits.svelte';
   import { get, post, ApiError } from '../lib/api.ts';
   import { stats } from '../lib/stats.ts';
+  import { downloadCsv, downloadJson } from '../lib/export.ts';
+  import { diary, ranges } from '../../shared/diary.mjs';
   import { register, signIn, supported, Cancelled } from '../lib/passkeys.ts';
   import { pushState, subscribe, unsubscribe, type PushState } from '../lib/push.ts';
   import { say, oops } from '../lib/toast.ts';
@@ -152,6 +154,35 @@
     return '—';
   }
 
+  // Recently watched: her ticks by day, one line per show, the most recent first. A line can be taken
+  // back (Undo puts it back on its day), for the tick that went to the wrong show or a Mark all too many.
+  type Line = { day: string; show: number; run: number; eps: [number, number][] };
+  let shown = $state(12);
+  const lines = $derived(active ? (diary(lib.ticks, (id: number) => lib.entry(id)?.touched ?? 0) as Line[]).filter((l) => lib.shows[l.show]) : []);
+  const byDay = $derived.by(() => {
+    const out: { day: string; lines: Line[] }[] = [];
+    for (const line of lines.slice(0, shown)) {
+      if (out.at(-1)?.day !== line.day) out.push({ day: line.day, lines: [] });
+      out.at(-1)!.lines.push(line);
+    }
+    return out;
+  });
+  const span = ([a, b]: [number, number]) => (a === b ? `${a}` : `${a}–${b}`);
+  /** "S1 · E2–5", "S1 · E7–8, S2 · E1", or a count when that would run long. */
+  function epsOf(line: Line) {
+    const r = ranges(line.eps) as [number, [number, number][]][];
+    if (r.length > 2 || r.some(([, rs]) => rs.length > 2)) return t('cred.episodes', { n: line.eps.length });
+    return r.map(([s, rs]) => (s === 0 ? t('ep.special', { e: rs.map(span).join(', ') }) : `S${s} · ${rs.map((x) => `E${span(x)}`).join(', ')}`)).join(', ');
+  }
+  const epTitle = (id: number, s: number, e: number) => lib.shows[id]?.seasons.find((x) => x.n === s)?.eps.find((x) => x[0] === e)?.[1] ?? '';
+  function takeBack(line: Line) {
+    lib.apply({ t: 'untick', show: line.show, run: line.run, eps: line.eps });
+    const [s, e] = line.eps[0];
+    say(line.eps.length === 1 ? t('toast.ep.off', { code: code(s, e) }) : t('toast.unmarked', { n: line.eps.length }), () =>
+      lib.apply({ t: 'tick', show: line.show, run: line.run, eps: line.eps, day: line.day, at: lib.entry(line.show)?.touched ?? Date.now() }),
+    );
+  }
+
   // With the time hidden, the months count episodes.
   const tm = $derived(lib.settings.watchTime);
   const barOf = (b: { minutes: number; episodes: number }) => (tm ? b.minutes : b.episodes);
@@ -235,6 +266,30 @@
     {/if}
   {/if}
 
+  {#if byDay.length}
+    <h2 class="h4">{t('me.diary')}</h2>
+    <div class="panel diary">
+      {#each byDay as g (g.day)}
+        <h3 class="dd">{fmtWhen(g.day, lib.day)}</h3>
+        {#each g.lines as line (`${line.show}:${line.run}`)}
+          {@const show = lib.shows[line.show]}
+          {@const one = line.eps.length === 1}
+          <div class="dl">
+            <a href="/show/{line.show}" onclick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); openShow(line.show, e.currentTarget.querySelector('.poster')); }}>
+              <Poster {show} titled={false} size="w92" class="dp" />
+              <span>
+                <b>{show.title}</b>
+                <small>{#if one}<b class="code">{code(line.eps[0][0], line.eps[0][1])}</b> {epTitle(line.show, line.eps[0][0], line.eps[0][1])}{:else}{epsOf(line)}{/if}{#if line.run} · {t('me.diary.run', { n: line.run + 1 })}{/if}</small>
+              </span>
+            </a>
+            <button class="dx" aria-label={t('me.diary.off', { title: show.title, eps: one ? code(line.eps[0][0], line.eps[0][1]) : epsOf(line) })} onclick={() => takeBack(line)}>{@html I.x}</button>
+          </div>
+        {/each}
+      {/each}
+      {#if lines.length > shown}<ewo-button class="dmore" size="sm" variant="quiet" onclick={() => (shown += 20)}>{t('me.diary.more')}</ewo-button>{/if}
+    </div>
+  {/if}
+
   </div><div class="me-b">
   <h2 class="h4">{t('me.settings')}</h2>
   <div class="panel">
@@ -266,6 +321,17 @@
       <span slot="hint">{!lib.me ? t('me.push.needs') : push === 'blocked' ? t('me.push.blocked') : push === 'unsupported' ? t('me.push.unsupported') : t('me.push.hint')}</span>
     </ewo-switch>
   </div>
+
+  {#if Object.keys(lib.entries).length}
+    <div class="panel">
+      <h2>{t('me.data')}</h2>
+      <p>{t('me.data.hint')}</p>
+      <div class="data-a">
+        <ewo-button onclick={downloadCsv}>{t('me.data.csv')}</ewo-button>
+        <ewo-button variant="quiet" onclick={downloadJson}>{t('me.data.json')}</ewo-button>
+      </div>
+    </div>
+  {/if}
 
   <!-- Bugs and ideas, to Dashboard; shows nothing until /_f.js has defined it. -->
   <div class="panel feedback"><ewo-feedback></ewo-feedback></div>
