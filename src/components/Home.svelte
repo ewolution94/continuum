@@ -145,6 +145,9 @@
     await a.finished.catch(() => undefined);
   }
 
+  /** While a credits card stands on the deck: the tap that moves on. */
+  let skipCredits: (() => void) | null = null;
+
   async function watched(id: number) {
     const card = els[id];
     const show = lib.shows[id];
@@ -171,7 +174,9 @@
         fronts[id] = credits(id, ep.s);
         await settle();
         await deal(card);
-        await wait(RM() ? 900 : 2800);
+        // A tap on the credits moves on (a friend, 2026-12-04: she didn't want to wait them out).
+        await Promise.race([wait(RM() ? 900 : 2800), new Promise<void>((r) => (skipCredits = r))]);
+        skipCredits = null;
         await lift(card);
       }
       if (after.next) {
@@ -187,6 +192,7 @@
       card.style.transition = '';
       card.style.setProperty('--ok-o', '0');
       delete fronts[id];
+      skipCredits = null;
       frozen = null;
       busy = false;
     }
@@ -225,6 +231,7 @@
   let drag: { card: HTMLElement; id: number; x0: number; y0: number; dx: number; moved: boolean; pointer: number; hist: [number, number][] } | null = null;
 
   function down(e: PointerEvent) {
+    if (skipCredits && (e.target as Element).closest('.card')) return skipCredits();
     const card = (e.target as Element).closest<HTMLElement>('.card[data-top]');
     if (!card || busy || e.button > 0) return;
     // Android's back gesture starts at the screen's edge: leave it alone.

@@ -298,8 +298,18 @@
   // friend, 2026-12-01: after Mark season she had to scroll down again for the next one).
   function roll(lines: [string, string], count: number, minutes: number) {
     clearTimeout(credTimer);
+    credOut = false;
     credits = { lines, count, minutes };
     credTimer = window.setTimeout(() => (credits = null), RM() ? 1200 : 3200);
+  }
+  // A tap on the credits (or Escape) sends them off at once (a friend, 2026-12-04: after Mark season
+  // or Mark all she wanted to tap the text away instead of waiting for it).
+  let credOut = $state(false);
+  function skipCredits() {
+    if (!credits || credOut) return;
+    clearTimeout(credTimer);
+    credOut = true;
+    credTimer = window.setTimeout(() => ((credits = null), (credOut = false)), RM() ? 0 : 180);
   }
 
   function rollCredits(s: { n: number; eps: unknown[][] }) {
@@ -794,7 +804,10 @@
   {#if credits}
     <!-- Keyed: a second season marked while the first one's credits still roll starts them again. -->
     {#key credits}
-      <div class="credov" class:over aria-hidden="true">
+      <!-- Escape does it too; hidden from screen readers like the rest of the roll. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="credov" class:over class:out={credOut} aria-hidden="true" onclick={skipCredits}>
+        {#if over}<i class="credhit"></i>{/if}
         <div class="roll">
           <small>{show?.title}</small>
           <b>{credits.lines[0]}</b>
@@ -807,7 +820,7 @@
   {/if}
 {/snippet}
 
-<svelte:window bind:innerHeight={winH} />
+<svelte:window bind:innerHeight={winH} onkeydown={(e) => { if (e.key === 'Escape' && credits && !hold) skipCredits(); }} />
 
 {#if ui.wide}
   <!-- A wide screen: the page opens beside the rail; the poster, where she is and where it streams
