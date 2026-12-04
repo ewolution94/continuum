@@ -163,7 +163,7 @@ const en = {
   'search.failed': 'Search isn’t answering right now.',
   'search.add': 'Add {title}',
   'search.in': 'In your library',
-  'search.services.hint': 'Tick your streaming services under You, and the shows on them come first.',
+  'search.services.hint': 'Tick your streaming services under You → Settings, and the shows on them come first.',
 
   // Show page
   'show.add': 'Add to library',
@@ -265,6 +265,11 @@ const en = {
   'me.nopasskey': 'No passkey for Continuum on this device. Use one on your phone (the QR code), or a code from a signed-in device.',
   'me.stats': 'Your numbers',
   'me.settings': 'Settings',
+  'me.settings.synced': 'Kept with your account, the same on every device',
+  'me.settings.device': 'Kept on this device',
+  'me.set.general': 'General',
+  'me.set.shows': 'On a show’s page',
+  'me.set.push': 'Notifications',
   'me.account': 'Account',
   'me.services': 'Your streaming services',
   'me.services.hint': 'They come first in search, and every show says whether it’s on one of them.',
@@ -332,7 +337,7 @@ const en = {
   'me.name.saved': 'Name saved',
   'me.privacy': 'Privacy',
   'me.credits': 'Show data and pictures from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.',
-  'me.credits.where': 'Where to watch: JustWatch',
+  'me.credits.where': 'Where to watch a show: data from JustWatch.',
   'me.version': 'Continuum',
 
   // Stats
@@ -565,7 +570,7 @@ const de: Partial<Record<keyof typeof en, string>> = {
   'search.failed': 'Die Suche antwortet gerade nicht.',
   'search.add': '{title} hinzufügen',
   'search.in': 'In deiner Sammlung',
-  'search.services.hint': 'Hak unter „Du“ deine Streamingdienste an, dann kommen die Serien dort zuerst.',
+  'search.services.hint': 'Hak unter „Du“ → Einstellungen deine Streamingdienste an, dann kommen die Serien dort zuerst.',
 
   'show.add': 'Zur Sammlung',
   'show.of': '{w} von {n} Folgen',
@@ -663,6 +668,11 @@ const de: Partial<Record<keyof typeof en, string>> = {
   'me.nopasskey': 'Auf diesem Gerät gibt’s keinen Passkey für Continuum. Nimm den auf deinem Handy (der QR-Code) oder einen Code von einem angemeldeten Gerät.',
   'me.stats': 'Deine Zahlen',
   'me.settings': 'Einstellungen',
+  'me.settings.synced': 'Mit deinem Konto, auf jedem Gerät gleich',
+  'me.settings.device': 'Auf diesem Gerät gespeichert',
+  'me.set.general': 'Allgemein',
+  'me.set.shows': 'Auf der Seite einer Serie',
+  'me.set.push': 'Benachrichtigungen',
   'me.account': 'Konto',
   'me.services': 'Deine Streamingdienste',
   'me.services.hint': 'Sie kommen in der Suche zuerst, und jede Serie sagt dir, ob sie dort läuft.',
@@ -730,7 +740,7 @@ const de: Partial<Record<keyof typeof en, string>> = {
   'me.name.saved': 'Name gespeichert',
   'me.privacy': 'Datenschutz',
   'me.credits': 'Seriendaten und Bilder von TMDB. Dieses Produkt nutzt die TMDB-API, ist aber nicht von TMDB unterstützt oder zertifiziert.',
-  'me.credits.where': 'Wo’s läuft: JustWatch',
+  'me.credits.where': 'Wo eine Serie läuft: Daten von JustWatch.',
 
   'stats.hours': 'Geschaut',
   'stats.episodes': 'Folgen',

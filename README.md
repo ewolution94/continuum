@@ -102,7 +102,7 @@ Secrets are the stack's variables in Portainer.
 
 TMDB's terms ask for their logo and their notice where the data is shown: the You tab and the
 privacy page carry both (`src/components/Credits.svelte`; the logo is TMDB's approved "Primary
-short", unaltered, in `src/assets/`). JustWatch is credited right under them, linked (moved off the show page, the user, 2026-12-04).
+short", unaltered, in `src/assets/`). JustWatch is credited right under them the same way, logo and notice (`src/assets/justwatch.svg`, from their widget's attribution assets, only its viewBox made unitless; moved off the show page, the user, 2026-12-04).
 
 ## Project layout
 

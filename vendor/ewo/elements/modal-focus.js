@@ -16,7 +16,8 @@ function a() {
 	return e && e !== document.body ? e : null;
 }
 function o() {
-	return a() ?? (t && performance.now() - t.at < 1e3 ? t.el : null);
+	let e = a(), n = t && performance.now() - t.at < 1e3 ? t.el : null;
+	return e instanceof HTMLDialogElement && n ? n : e ?? n;
 }
 function s(e, t, n) {
 	let r = a();
@@ -25,7 +26,7 @@ function s(e, t, n) {
 function c(e, t, n) {
 	if (!e?.isConnected) return;
 	let r = a();
-	(!r || r === t) && e.focus({ focusVisible: !n });
+	(!r || r === t || r instanceof HTMLDialogElement) && e.focus({ focusVisible: !n });
 }
 //#endregion
 export { a as deepActive, i as lastInputWasKey, s as letGo, o as openerNow, c as returnFocus, r as trackInput };

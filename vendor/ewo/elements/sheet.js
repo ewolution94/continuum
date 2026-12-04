@@ -130,8 +130,8 @@ var u = t`
 	constructor() {
 		super(), this.root.innerHTML = "\n      <dialog part=\"dialog\" tabindex=\"-1\" autofocus>\n        <div class=\"grip\" part=\"grip\" aria-hidden=\"true\"><span></span></div>\n        <header part=\"header\">\n          <div class=\"heading\"><slot name=\"heading\"></slot></div>\n          <button class=\"close\" part=\"close\" type=\"button\" aria-label=\"Close\">\n            <svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M4 4l8 8M12 4l-8 8\"/></svg>\n          </button>\n        </header>\n        <div class=\"body\" part=\"body\"><slot></slot></div>\n        <footer part=\"footer\"><slot name=\"footer\"></slot></footer>\n      </dialog>";
 		let e = this.#e = this.root.querySelector("dialog");
-		e.addEventListener("cancel", (e) => {
-			e.preventDefault(), this.#o();
+		e.addEventListener("cancel", (t) => {
+			t.target === e && (t.preventDefault(), this.#o());
 		}), e.addEventListener("click", (t) => {
 			t.target === e && this.#o();
 		}), e.addEventListener("animationend", (t) => {

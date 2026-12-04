@@ -5,6 +5,7 @@ import '../vendor/ewo/elements/field.js';
 import '../vendor/ewo/elements/segmented.js';
 import '../vendor/ewo/elements/switch.js';
 import '../vendor/ewo/elements/sheet.js';
+import '../vendor/ewo/elements/settings-button.js';
 import '../vendor/ewo/elements/empty.js';
 import '../vendor/ewo/elements/skeleton.js';
 import '../vendor/ewo/elements/toaster.js';

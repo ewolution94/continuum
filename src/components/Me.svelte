@@ -1,6 +1,8 @@
 <script lang="ts">
-  // You: her numbers, her settings (services first), and the account: passkeys, a code for another
+  // You: her numbers, what she watched lately, her data, and the account: passkeys, a code for another
   // device, the recovery code, invites, where she's signed in. A guest sees how to sign in instead.
+  // The settings live in a sheet of their own, behind the button in the header (the user, 2026-12-04:
+  // You had grown too long with them on it), services first, then Feedback.
   import { lib, type Provider } from '../lib/library.svelte.ts';
   import { code, fmtDay, fmtMonth, fmtWhen, hm, languagePick, locale, num, setLanguage, t, type Pick } from '../lib/i18n.svelte.ts';
   import Credits from './Credits.svelte';
@@ -29,6 +31,7 @@
   let account = $state<Account | null>(null);
   let providers = $state<Provider[]>([]);
   let servicesOpen = $state(false);
+  let settingsOpen = $state(false);
   let filter = $state('');
   let push = $state<PushState>('off');
   let busy = $state('');
@@ -217,6 +220,10 @@
     <div>
       <h1 id="me-h">{lib.me ? t('me.hi', { name: lib.me.name }) : t('me.title')}</h1>
     </div>
+    <div class="head-acts">
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <ewo-settings-button label={t('me.settings')} show-label onclick={() => (settingsOpen = true)}></ewo-settings-button>
+    </div>
   </header>
 
   <div class="me2" class:one={!!lib.me && !recovery && !s?.episodes}><div class="me-a">
@@ -308,46 +315,9 @@
   {/if}
 
   </div><div class="me-b">
-  <h2 class="h4">{t('me.settings')}</h2>
-  <div class="panel">
-    <h2>{t('me.services')}</h2>
-    <p>{t('me.services.hint')}</p>
-    <div class="mine-logos">
-      {#if mine.length}<Logos providers={mine} max={20} large />{:else}<span class="note" style="padding:0">{t('me.services.none')}</span>{/if}
-    </div>
-    <ewo-button onclick={openServices}>{@html slot(I.tv)}{t('me.services.edit')}</ewo-button>
-  </div>
-
-  <div class="panel rows">
-    <div class="kv"><span>{t('me.language')}</span>
-      <ewo-segmented size="sm" value={languagePick()} label={t('me.language')} onchange={(e) => setLanguage(e.detail.value as Pick)}>
-        {#each langs as [v, l] (v)}<option value={v}>{l}</option>{/each}
-      </ewo-segmented>
-    </div>
-    <div class="kv"><span>{t('me.view')}</span>
-      <ewo-segmented size="sm" value={lib.settings.view} label={t('me.view')} onchange={(e) => lib.setSettings({ view: e.detail.value as 'posters' | 'index' })}>
-        <option value="posters">{t('lib.view.posters')}</option>
-        <option value="index">{t('lib.view.index')}</option>
-      </ewo-segmented>
-    </div>
-    <div class="kv"><span>{t('me.startAt')}</span>
-      <ewo-segmented size="sm" value={lib.settings.startAt} label={t('me.startAt')} onchange={(e) => lib.setSettings({ startAt: e.detail.value as 'first' | 'latest' })}>
-        <option value="first">{t('me.startAt.first')}</option>
-        <option value="latest">{t('me.startAt.latest')}</option>
-      </ewo-segmented>
-    </div>
-    {#each [['summaries', 'me.summaries'], ['stills', 'me.stills'], ['specials', 'me.specials'], ['ratings', 'me.ratings'], ['similar', 'me.similar'], ['watchTime', 'me.watchTime'], ['buy', 'me.buy']] as [k, label] (k)}
-      <ewo-switch row checked={lib.settings[k as 'summaries']} onchange={(e) => lib.setSettings({ [k]: e.detail.checked })}>{t(label as never)}</ewo-switch>
-    {/each}
-    <ewo-switch row checked={!!lib.me && push === 'on' && lib.settings.push} disabled={!lib.me || !lib.vapid || push === 'unsupported' || push === 'blocked'} onchange={(e) => togglePush(e.detail.checked)}>
-      {t('me.push')}
-      <span slot="hint">{!lib.me ? t('me.push.needs') : push === 'blocked' ? t('me.push.blocked') : push === 'unsupported' ? t('me.push.unsupported') : t('me.push.hint')}</span>
-    </ewo-switch>
-  </div>
-
   {#if Object.keys(lib.entries).length}
+    <h2 class="h4">{t('me.data')}</h2>
     <div class="panel">
-      <h2>{t('me.data')}</h2>
       <p>{t('me.data.hint')}</p>
       <div class="data-a">
         <ewo-button onclick={downloadCsv}>{t('me.data.csv')}</ewo-button>
@@ -355,9 +325,6 @@
       </div>
     </div>
   {/if}
-
-  <!-- Bugs and ideas, to Dashboard; shows nothing until /_f.js has defined it. -->
-  <div class="panel feedback"><ewo-feedback></ewo-feedback></div>
 
   {#if lib.me}
     <h2 class="h4">{t('me.account')}</h2>
@@ -442,6 +409,60 @@
   <Credits />
   <div class="links"><a href="/privacy" onclick={nav}>{t('me.privacy')}</a><span>{locale() === 'de' ? 'Sprache' : 'Language'}: {locale().toUpperCase()}</span></div>
 </section>
+
+<ewo-sheet open={settingsOpen} label={t('me.settings')} oncancel={() => (settingsOpen = false)} onclose={() => (settingsOpen = false)}>
+  <span slot="heading" class="sheet-h"><b>{t('me.settings')}</b><small>{t(lib.me ? 'me.settings.synced' : 'me.settings.device')}</small></span>
+  <div class="sets">
+    <div class="panel">
+      <h2>{t('me.services')}</h2>
+      <p>{t('me.services.hint')}</p>
+      <div class="mine-logos">
+        {#if mine.length}<Logos providers={mine} max={20} large />{:else}<span class="note" style="padding:0">{t('me.services.none')}</span>{/if}
+      </div>
+      <ewo-button onclick={openServices}>{@html slot(I.tv)}{t('me.services.edit')}</ewo-button>
+    </div>
+
+    <h3 class="group">{t('me.set.general')}</h3>
+    <div class="panel rows">
+      <div class="kv"><span>{t('me.language')}</span>
+        <ewo-segmented size="sm" value={languagePick()} label={t('me.language')} onchange={(e) => setLanguage(e.detail.value as Pick)}>
+          {#each langs as [v, l] (v)}<option value={v}>{l}</option>{/each}
+        </ewo-segmented>
+      </div>
+      <div class="kv"><span>{t('me.view')}</span>
+        <ewo-segmented size="sm" value={lib.settings.view} label={t('me.view')} onchange={(e) => lib.setSettings({ view: e.detail.value as 'posters' | 'index' })}>
+          <option value="posters">{t('lib.view.posters')}</option>
+          <option value="index">{t('lib.view.index')}</option>
+        </ewo-segmented>
+      </div>
+      <div class="kv"><span>{t('me.startAt')}</span>
+        <ewo-segmented size="sm" value={lib.settings.startAt} label={t('me.startAt')} onchange={(e) => lib.setSettings({ startAt: e.detail.value as 'first' | 'latest' })}>
+          <option value="first">{t('me.startAt.first')}</option>
+          <option value="latest">{t('me.startAt.latest')}</option>
+        </ewo-segmented>
+      </div>
+      <ewo-switch row checked={lib.settings.watchTime} onchange={(e) => lib.setSettings({ watchTime: e.detail.checked })}>{t('me.watchTime')}</ewo-switch>
+    </div>
+
+    <h3 class="group">{t('me.set.shows')}</h3>
+    <div class="panel rows">
+      {#each [['summaries', 'me.summaries'], ['stills', 'me.stills'], ['specials', 'me.specials'], ['ratings', 'me.ratings'], ['similar', 'me.similar'], ['buy', 'me.buy']] as [k, label] (k)}
+        <ewo-switch row checked={lib.settings[k as 'summaries']} onchange={(e) => lib.setSettings({ [k]: e.detail.checked })}>{t(label as never)}</ewo-switch>
+      {/each}
+    </div>
+
+    <h3 class="group">{t('me.set.push')}</h3>
+    <div class="panel rows">
+      <ewo-switch row checked={!!lib.me && push === 'on' && lib.settings.push} disabled={!lib.me || !lib.vapid || push === 'unsupported' || push === 'blocked'} onchange={(e) => togglePush(e.detail.checked)}>
+        {t('me.push')}
+        <span slot="hint">{!lib.me ? t('me.push.needs') : push === 'blocked' ? t('me.push.blocked') : push === 'unsupported' ? t('me.push.unsupported') : t('me.push.hint')}</span>
+      </ewo-switch>
+    </div>
+
+    <!-- Bugs and ideas, to Dashboard; shows nothing until /_f.js has defined it. -->
+    <div class="panel feedback"><ewo-feedback></ewo-feedback></div>
+  </div>
+</ewo-sheet>
 
 <ewo-sheet open={!!asking} label={askedLine ? t('me.diary.ask', { n: askedLine.eps.length, title: lib.shows[askedLine.show]?.title ?? '' }) : ''} oncancel={() => (asking = null)} onclose={() => (asking = null)}>
   {#if askedLine}

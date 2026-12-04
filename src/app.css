@@ -734,3 +734,7 @@ ewo-toaster { inset: auto 0 calc(var(--tabs) + 12px) 0; }
   .credov { animation: none; }
   .still.develop img.shown, .still.develop::after, .ett .gap { animation: none; }
 }
+
+/* Settings, in their sheet: the groups' panels a little tighter, the last one flush. */
+.sets > .panel:last-child { margin-bottom: 0; }
+.sets > .group:first-child { margin-top: 0; }
