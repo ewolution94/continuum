@@ -20,6 +20,7 @@
   import { dayBefore, episodes, key, upTo } from '../../shared/progress.mjs';
   import Poster from './Poster.svelte';
   import Logos from './Logos.svelte';
+  import SeasonBar from './SeasonBar.svelte';
 
   let { id }: { id: number } = $props();
 
@@ -42,7 +43,18 @@
   const seasons = $derived((show?.seasons ?? []).filter((s) => s.n > 0 || specials).sort((a, b) => (a.n === 0 ? 1 : b.n === 0 ? -1 : a.n - b.n)));
   const p = $derived(show && inLib ? lib.progress(id) : null);
   let season = $state<number | null>(null);
-  const current = $derived(season ?? p?.next?.s ?? p?.upcoming?.s ?? seasons.find((s) => s.n > 0)?.n ?? seasons[0]?.n ?? 1);
+  // A show she hasn't started opens on its first season, or on its latest one if she'd rather (You →
+  // Settings; the user, 2026-12-04: a show like Bauer sucht Frau is watched from the newest season).
+  const started = $derived(Object.values(lib.ticks[id] ?? {}).some((days) => Object.keys(days).length > 0));
+  const opening = $derived.by(() => {
+    const real = seasons.filter((s) => s.n > 0);
+    if (lib.settings.startAt === 'latest' && !started) {
+      const aired = real.filter((s) => s.eps.some((ep) => ep[2] && ep[2] <= lib.day));
+      return (aired.at(-1) ?? real.at(-1))?.n;
+    }
+    return undefined;
+  });
+  const current = $derived(season ?? opening ?? p?.next?.s ?? p?.upcoming?.s ?? seasons.find((s) => s.n > 0)?.n ?? seasons[0]?.n ?? 1);
   const eps = $derived(seasons.find((s) => s.n === current)?.eps ?? []);
   // A season with pictures gives every episode a frame: sealed until it's watched (no spoilers), then
   // its still develops in it. Developing: the ones ticked on this visit, with their place in the batch.
@@ -275,6 +287,7 @@
 
   let scrolled = $state(false);
   function parallax() {
+    if (!scroller) return; // a scroll as the page leaves, after it let go of its element
     if (heroEl) heroEl.style.transform = `translateY(${scroller.scrollTop * 0.35}px)`;
     // Past the poster, a solid bar with the show's name keeps text from running under the back
     // button (and iOS from blurring the top edge).
@@ -569,8 +582,8 @@
       ['show.where.flat', pr.flat],
       ['show.where.free', pr.free],
       ['show.where.ads', pr.ads],
-      ['show.where.rent', pr.rent],
-      ['show.where.buy', pr.buy],
+      // Rent and Buy only for whoever wants them (You → Settings; off by default).
+      ...(lib.settings.buy ? ([['show.where.rent', pr.rent], ['show.where.buy', pr.buy]] as [string, Provider[]][]) : []),
     ];
     return groups
       .map(([label, list]) => [label, [...list].sort((a, b) => Number(mine.has(b.id)) - Number(mine.has(a.id)))] as const)
@@ -641,7 +654,6 @@
         </div>
       {/each}
       {#if lib.settings.services.length && !onMine.length}<p class="credit">{t('show.where.notyours')}</p>{/if}
-      <p class="credit">{#if show.providers?.link}<a href={show.providers.link} target="_blank" rel="noopener noreferrer">{t('show.where.credit')}</a>{:else}{t('show.where.credit')}{/if}</p>
     {:else if show.providers}
       <p class="credit">{t('show.where.none')}</p>
     {/if}
@@ -650,9 +662,7 @@
 
 {#snippet episodeList(show: Show)}
   {#if seasons.length > 1}
-    <ewo-segmented stretch size="sm" value={String(current)} label={t('show.season')} onchange={(e) => (season = Number(e.detail.value))}>
-      {#each seasons as s (s.n)}<option value={String(s.n)}>{s.n === 0 ? t('show.specials') : seasons.length > 3 ? t('show.season.short', { n: s.n }) : t('show.season.n', { n: s.n })}</option>{/each}
-    </ewo-segmented>
+    <SeasonBar {seasons} {current} onpick={(n) => (season = n)} />
   {/if}
 
   <div class="sh">

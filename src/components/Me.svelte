@@ -175,6 +175,23 @@
     return r.map(([s, rs]) => (s === 0 ? t('ep.special', { e: rs.map(span).join(', ') }) : `S${s} · ${rs.map((x) => `E${span(x)}`).join(', ')}`)).join(', ');
   }
   const epTitle = (id: number, s: number, e: number) => lib.shows[id]?.seasons.find((x) => x.n === s)?.eps.find((x) => x[0] === e)?.[1] ?? '';
+  // A line of more than a few episodes asks first (the user, 2026-12-04): one tap shouldn't take back
+  // a whole season. `askedLine` keeps the sheet's text while it slides away.
+  const BIG = 4;
+  let asking = $state<Line | null>(null);
+  let askedLine = $state<Line | null>(null);
+  $effect(() => {
+    if (asking) askedLine = asking;
+  });
+  function offerTakeBack(line: Line) {
+    if (line.eps.length >= BIG) asking = line;
+    else takeBack(line);
+  }
+  function confirmTakeBack() {
+    const line = asking;
+    asking = null;
+    if (line) takeBack(line);
+  }
   function takeBack(line: Line) {
     lib.apply({ t: 'untick', show: line.show, run: line.run, eps: line.eps });
     const [s, e] = line.eps[0];
@@ -282,7 +299,7 @@
                 <small>{#if one}<b class="code">{code(line.eps[0][0], line.eps[0][1])}</b> {epTitle(line.show, line.eps[0][0], line.eps[0][1])}{:else}{epsOf(line)}{/if}{#if line.run} · {t('me.diary.run', { n: line.run + 1 })}{/if}</small>
               </span>
             </a>
-            <button class="dx" aria-label={t('me.diary.off', { title: show.title, eps: one ? code(line.eps[0][0], line.eps[0][1]) : epsOf(line) })} onclick={() => takeBack(line)}>{@html I.x}</button>
+            <button class="dx" aria-label={t('me.diary.off', { title: show.title, eps: one ? code(line.eps[0][0], line.eps[0][1]) : epsOf(line) })} onclick={() => offerTakeBack(line)}>{@html I.x}</button>
           </div>
         {/each}
       {/each}
@@ -313,7 +330,13 @@
         <option value="index">{t('lib.view.index')}</option>
       </ewo-segmented>
     </div>
-    {#each [['summaries', 'me.summaries'], ['stills', 'me.stills'], ['specials', 'me.specials'], ['ratings', 'me.ratings'], ['similar', 'me.similar'], ['watchTime', 'me.watchTime']] as [k, label] (k)}
+    <div class="kv"><span>{t('me.startAt')}</span>
+      <ewo-segmented size="sm" value={lib.settings.startAt} label={t('me.startAt')} onchange={(e) => lib.setSettings({ startAt: e.detail.value as 'first' | 'latest' })}>
+        <option value="first">{t('me.startAt.first')}</option>
+        <option value="latest">{t('me.startAt.latest')}</option>
+      </ewo-segmented>
+    </div>
+    {#each [['summaries', 'me.summaries'], ['stills', 'me.stills'], ['specials', 'me.specials'], ['ratings', 'me.ratings'], ['similar', 'me.similar'], ['watchTime', 'me.watchTime'], ['buy', 'me.buy']] as [k, label] (k)}
       <ewo-switch row checked={lib.settings[k as 'summaries']} onchange={(e) => lib.setSettings({ [k]: e.detail.checked })}>{t(label as never)}</ewo-switch>
     {/each}
     <ewo-switch row checked={!!lib.me && push === 'on' && lib.settings.push} disabled={!lib.me || !lib.vapid || push === 'unsupported' || push === 'blocked'} onchange={(e) => togglePush(e.detail.checked)}>
@@ -419,6 +442,19 @@
   <Credits />
   <div class="links"><a href="/privacy" onclick={nav}>{t('me.privacy')}</a><span>{locale() === 'de' ? 'Sprache' : 'Language'}: {locale().toUpperCase()}</span></div>
 </section>
+
+<ewo-sheet open={!!asking} label={askedLine ? t('me.diary.ask', { n: askedLine.eps.length, title: lib.shows[askedLine.show]?.title ?? '' }) : ''} oncancel={() => (asking = null)} onclose={() => (asking = null)}>
+  {#if askedLine}
+    <span slot="heading" class="sheet-h"><b>{t('me.diary.ask', { n: askedLine.eps.length, title: lib.shows[askedLine.show]?.title ?? '' })}</b><small>{epsOf(askedLine)} · {fmtWhen(askedLine.day, lib.day)}</small></span>
+  {/if}
+  <div class="menu">
+    <p>{t('me.diary.ask.body')}</p>
+    <div class="pair">
+      <ewo-button variant="danger" stretch onclick={confirmTakeBack}>{@html slot(I.x)}{t('me.diary.ask.go')}</ewo-button>
+      <ewo-button stretch onclick={() => (asking = null)}>{t('cancel')}</ewo-button>
+    </div>
+  </div>
+</ewo-sheet>
 
 <ewo-sheet open={servicesOpen} label={t('me.services.title')} oncancel={() => (servicesOpen = false)} onclose={() => (servicesOpen = false)}>
   <span slot="heading" class="sheet-h"><b>{t('me.services.title')}</b><small>{lib.settings.services.length ? t('me.services.count', { n: lib.settings.services.length }) : t('me.services.none.yet')}</small></span>

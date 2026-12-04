@@ -20,5 +20,9 @@ test('a patch lands on the stored settings, and junk falls back to the defaults'
   assert.deepEqual(cleanSettings(null), DEFAULTS);
   assert.deepEqual(cleanSettings('x'), DEFAULTS);
   assert.equal(cleanSettings({ view: 'grid', lang: 'fr' }).view, 'posters');
+  assert.equal(cleanSettings({ startAt: 'middle' }).startAt, 'first');
+  assert.equal(cleanSettings({ startAt: 'latest' }).startAt, 'latest');
+  assert.equal(cleanSettings({ buy: 'yes' }).buy, false);
+  assert.equal(cleanSettings({ buy: true }).buy, true);
   assert.equal(cleanSettings({ services: Array.from({ length: 99 }, (_, i) => i + 1) }).services.length, 40);
 });
