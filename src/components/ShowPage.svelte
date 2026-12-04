@@ -330,8 +330,14 @@
     roll([t('cred.season', { n: s.n }), t('cred.complete')], s.eps.length, minutes);
   }
 
+  // The season on screen stays there once she ticks in it, even when that finishes it: she sees it
+  // filled before she moves on herself (the user, 2026-12-04: after Mark season the list jumped to
+  // the next one). Unticking keeps it too.
+  const stay = () => (season ??= current);
+
   function tick(list: [number, number][], day = lib.day, message?: string, everything = false) {
     if (!list.length || !show) return;
+    stay();
     // A show she hasn't added yet goes on her list with its first tick (the server does the same).
     const added = !inLib;
     if (added) {
@@ -381,6 +387,7 @@
 
   function untick(list: [number, number][]) {
     if (!list.length) return;
+    stay();
     const days = list.map(([s, e]) => lib.dayOf(id, s, e, run) ?? lib.day);
     lib.apply({ t: 'untick', show: id, run, eps: list });
     say(list.length === 1 ? t('toast.ep.off', { code: code(list[0][0], list[0][1]) }) : t('toast.unmarked', { n: list.length }), () => {

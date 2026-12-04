@@ -11,14 +11,24 @@ export const route = $state({ path: location.pathname, search: location.search, 
 // picture of the screen before): the page then changes at once, or a show page faded out over that
 // picture (the user's "faint showing of the previous show page", 2026-11-30).
 addEventListener('popstate', (e) => {
+  closeSheets();
   route.ua = !!(e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition;
   route.path = location.pathname;
   route.search = location.search;
 });
 
+// A sheet open as the address changes closes first (the user, 2026-12-04: iOS's back swipe with
+// Settings open left the app frozen). Its tab only hides, so the sheet stayed a modal dialog inside a
+// hidden view: unseen, yet everything else inert and the page's scroll locked. Each sheet's onclose
+// puts its own state back.
+function closeSheets() {
+  for (const sheet of document.querySelectorAll<HTMLElement & { open: boolean }>('ewo-sheet')) if (sheet.open) sheet.open = false;
+}
+
 /** Opens an address in the page. */
 export function go(path: string, { replace = false } = {}) {
   if (path === location.pathname + location.search) return;
+  closeSheets();
   if (replace) history.replaceState(history.state, '', path);
   else history.pushState({ inApp: true }, '', path);
   const url = new URL(path, location.origin);

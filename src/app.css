@@ -289,6 +289,10 @@ main.switching .topbar, main.switching .topbar span { transition: none; }
 .group { font-size: 13px; font-weight: 600; color: var(--ink2); margin: 18px 4px 10px; display: flex; align-items: center; gap: 8px; }
 /* Small round buttons in a header (Library's filter, the view). */
 .head-acts { display: flex; gap: 8px; flex: none; padding-bottom: 2px; }
+/* Settings names itself on the phone too: it lives only at the top of You, so the word finds it
+   faster than the sliders alone (the user, 2026-12-04). Folio hides it below 640 px. */
+.head-acts ewo-settings-button::part(label) { display: inline; }
+.head-acts ewo-settings-button::part(button) { padding: 0 14px 0 12px; }
 .iconbtn { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.08); color: var(--ink); }
 .iconbtn::before { content: ''; position: absolute; inset: -4px; }
 .iconbtn svg { width: 20px; height: 20px; }
