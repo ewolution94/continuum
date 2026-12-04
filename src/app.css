@@ -738,3 +738,5 @@ ewo-toaster { inset: auto 0 calc(var(--tabs) + 12px) 0; }
 /* Settings, in their sheet: the groups' panels a little tighter, the last one flush. */
 .sets > .panel:last-child { margin-bottom: 0; }
 .sets > .group:first-child { margin-top: 0; }
+/* The rows with a choice read like the switch rows under them (Folio's switch labels are 14 px). */
+.sets .kv > span { font-size: 14px; line-height: 1.5; }
