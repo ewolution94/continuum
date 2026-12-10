@@ -1,5 +1,5 @@
 /**
- * Addresses: `/` Up next, `/library`, `/search`, `/me` (stats, settings, the account), `/show/<id>`,
+ * Addresses: `/` Up next, `/library`, `/search`, `/me` (stats, settings), `/me/account`, `/show/<id>`,
  * `/i/<code>` an invite, `/reset/<token>` a reset link from the owner, `/owner`, `/privacy`.
  * One document serves them all; moving between them is the History API, so Android's back gesture
  * and the browser's back button close a show page like any other.
@@ -58,7 +58,7 @@ export function tabOf(path: string): Tab | null {
   if (path === '/') return 'home';
   if (path === '/library') return 'library';
   if (path === '/search') return 'search';
-  if (path === '/me') return 'me';
+  if (path === '/me' || path === '/me/account') return 'me';
   return null;
 }
 

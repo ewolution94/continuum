@@ -132,7 +132,7 @@ function render(html, pathname) {
     // A show nobody has opened yet isn't stored: the page still opens it (and fetches it then).
     status = 200;
     if (row?.data?.title) title = `${row.data.title} · Continuum`;
-  } else if (/^\/(i|reset)\/[A-Za-z0-9_-]{16,64}\/?$/.test(pathname) || /^\/(library|search|soon|stats|me|settings|privacy|owner|sign-in)\/?$/.test(pathname)) {
+  } else if (/^\/(i|reset)\/[A-Za-z0-9_-]{16,64}\/?$/.test(pathname) || /^\/(library|search|soon|stats|me|me\/account|settings|privacy|owner|sign-in)\/?$/.test(pathname)) {
     status = 200;
   }
   html = html

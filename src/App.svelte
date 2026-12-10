@@ -153,7 +153,7 @@
           <small>{t('nav.services')}</small><span class="tray"><Logos providers={services} max={8} /></span>
         </button>
       {/if}
-      {#if lib.me}<a class="racc" href="/me" onclick={nav}><span class="av" aria-hidden="true">{lib.me.name.slice(0, 1).toUpperCase()}</span><span>{lib.me.name}</span></a>{/if}
+      {#if lib.me}<a class="racc" href="/me/account" onclick={nav} aria-current={route.path === '/me/account' ? 'page' : undefined}><span class="av" aria-hidden="true">{lib.me.name.slice(0, 1).toUpperCase()}</span><span>{lib.me.name}</span></a>{/if}
     {/if}
   </nav>
   {#if showId !== null}

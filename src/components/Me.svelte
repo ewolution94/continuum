@@ -1,8 +1,10 @@
 <script lang="ts">
-  // You: her numbers, what she watched lately, her data, and the account: passkeys, a code for another
-  // device, the recovery code, invites, where she's signed in. A guest sees how to sign in instead.
+  // You: her numbers and what she watched lately; a guest sees how to sign in above them. Signed in, the
+  // account has a page of its own at /me/account: passkeys, a code for another device, the recovery
+  // code, where she's signed in, invites, her name, her data.
   // The settings live in a sheet of their own, behind the button in the header (the user, 2026-12-04:
   // You had grown too long with them on it), services first, then Feedback.
+  import { untrack } from 'svelte';
   import { lib, type Provider } from '../lib/library.svelte.ts';
   import { code, fmtDay, fmtMonth, fmtWhen, hm, languagePick, locale, num, setLanguage, t, type Pick } from '../lib/i18n.svelte.ts';
   import Credits from './Credits.svelte';
@@ -15,7 +17,7 @@
   import { pushState, subscribe, unsubscribe, type PushState } from '../lib/push.ts';
   import { say, oops } from '../lib/toast.ts';
   import { I, slot } from '../lib/icons.ts';
-  import { nav } from '../lib/router.svelte.ts';
+  import { back, nav, route } from '../lib/router.svelte.ts';
   import { openShow, ui } from '../lib/ui.svelte.ts';
   import Logos from './Logos.svelte';
   import Poster from './Poster.svelte';
@@ -47,6 +49,23 @@
   let name = $state('');
 
   const s = $derived(active ? stats() : null);
+  // The account is a page of its own under You; signed out (or a guest at its address) it's You.
+  const acct = $derived(route.path === '/me/account');
+  $effect(() => {
+    if (acct && lib.ready && !lib.me) back('/me');
+  });
+  // Between You and the account the page starts at the top, like any page.
+  let wasAcct = untrack(() => acct);
+  $effect(() => {
+    if (acct === wasAcct) return;
+    wasAcct = acct;
+    if (active) scrollTo({ top: 0 });
+  });
+  function toYou(e: MouseEvent) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    back('/me');
+  }
   const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
   async function loadAccount() {
@@ -65,6 +84,11 @@
   });
   $effect(() => {
     name = lib.me?.name ?? '';
+  });
+  // Signed out, nothing of the account stays on screen: a recovery code, a device code, an invite.
+  $effect(() => {
+    if (lib.me) return;
+    recovery = device = invite = null;
   });
 
   const mine = $derived(providers.filter((p) => lib.settings.services.includes(p.id)));
@@ -221,7 +245,124 @@
   ]);
 </script>
 
+<!-- She shows up here as two pages (the user, 2026-12-10: You and the account mixed together, and
+     signed in You carried what she rarely needs). You: her numbers and what she watched lately, with
+     Settings and the way to the account in the header. Account (/me/account): signing in, invites, her
+     name, her data, signing out. A recovery code to note down shows at the top of whichever is open. -->
+{#snippet recoveryCard()}
+  {#if recovery}
+    <div class="panel">
+      <h2>{t('rec.title')}</h2>
+      <p>{t('rec.body')}</p>
+      <div class="stack">
+        <div class="code-box">{recovery}</div>
+        <ewo-button stretch onclick={() => navigator.clipboard?.writeText(recovery!).then(() => say(t('copied')))}>{t('copy')}</ewo-button>
+        <ewo-button variant="primary" stretch onclick={() => (recovery = null)}>{t('rec.saved')}</ewo-button>
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
 <section class="view" aria-labelledby="me-h">
+{#if acct && lib.me}
+  <div class="topbar" aria-hidden="true"><span>{t('me.account')}</span></div>
+  <header class="head">
+    <div>
+      <a class="crumb" href="/me" onclick={toYou}>{@html I.back}{t('tab.me')}</a>
+      <h1 id="me-h">{t('me.account')}</h1>
+    </div>
+  </header>
+
+  {#if recovery}<div class="acct-rec">{@render recoveryCard()}</div>{/if}
+  <div class="acct">
+    <div class="acct-a">
+      <h2 class="h4">{t('me.acct.signin')}</h2>
+      <div class="panel">
+        <h2>{t('me.passkeys')}</h2>
+        <p>{t('me.passkeys.hint')} <PasskeyGuide label={t('guide.link.short')} /></p>
+        <div class="rows">
+          {#each account?.passkeys ?? [] as pk, i (pk.id)}
+            <div class="kv">
+              <span>{pk.label || t('me.passkey.name', { n: i + 1 })}<br /><small>{pk.used ? t('me.passkey.used', { day: fmtDay(ymd(pk.used)) }) : t('me.passkey.unused')}</small></span>
+              {#if (account?.passkeys.length ?? 0) > 1}<ewo-button size="sm" variant="quiet" onclick={() => run('rm', async () => { await post('/api/me/passkey/remove', { id: pk.id }); await loadAccount(); })}>{t('me.passkey.remove')}</ewo-button>{/if}
+            </div>
+          {/each}
+        </div>
+        <ewo-button style="margin-top:10px" disabled={!!busy || !supported()} onclick={() => run('add', async () => { await register({}); await loadAccount(); say(t('me.passkey.added')); })}>{@html slot(I.plus)}{t('me.passkey.add')}</ewo-button>
+      </div>
+
+      <div class="panel">
+        <h2>{t('me.device')}</h2>
+        <p>{t('me.device.hint')}</p>
+        {#if device}<div class="code-box">{device.code}</div>{:else}<ewo-button onclick={() => run('device', async () => { device = await post('/api/me/device-code'); setTimeout(() => (device = null), 10 * 60_000); })}>{t('me.device')}</ewo-button>{/if}
+      </div>
+
+      <div class="panel">
+        <h2>{t('me.recovery')}</h2>
+        <p>{t('me.recovery.hint')}</p>
+        <ewo-button onclick={() => run('rec', async () => { recovery = (await post<{ recovery: string }>('/api/me/recovery')).recovery; scrollTo({ top: 0, behavior: 'smooth' }); })}>{t('me.recovery.new')}</ewo-button>
+      </div>
+
+      <div class="panel">
+        <h2>{t('me.sessions')}</h2>
+        <div class="rows">
+          {#each account?.sessions ?? [] as se, i (i)}
+            <div class="kv"><span>{agentName(se.agent)}{#if se.here} · {t('me.sessions.here')}{/if}</span><small>{fmtDay(ymd(se.seen))}</small></div>
+          {/each}
+        </div>
+        {#if (account?.sessions.length ?? 0) > 1}<ewo-button style="margin-top:10px" variant="quiet" onclick={() => run('others', async () => { await post('/api/me/sign-out-others'); await loadAccount(); })}>{t('me.sessions.others')}</ewo-button>{/if}
+      </div>
+    </div>
+    <div class="acct-b">
+      <h2 class="h4">{t('me.acct.profile')}</h2>
+      <div class="panel stack">
+        <ewo-field label={t('me.name')} value={name} maxlength={40} onchange={(e) => { const v = e.detail.value.trim(); if (v && v !== lib.me?.name) post<{ me: typeof lib.me }>('/api/me/name', { name: v }).then((r) => ((lib.me = r.me), say(t('me.name.saved')))).catch(oops); }}></ewo-field>
+      </div>
+      <h2 class="h4">{t('me.invite')}</h2>
+      <div class="panel">
+        <p>{account ? (account.invitesLeft ? t('me.invite.left', { n: account.invitesLeft }) : t('me.invite.none')) : ''} · {t('me.invite.hint')}</p>
+        {#if invite}
+          <div class="stack">
+            <div class="code-box" style="font-size:14px">{invite}</div>
+            <ewo-button variant="primary" stretch onclick={() => share(invite!)}>{@html slot(I.link)}{t('share')}</ewo-button>
+          </div>
+        {:else}
+          <ewo-button disabled={!account?.invitesLeft || !!busy} onclick={() => run('inv', async () => { invite = (await post<{ link: string }>('/api/me/invite')).link; await loadAccount(); })}>{@html slot(I.link)}{t('me.invite.new')}</ewo-button>
+        {/if}
+        {#if account?.invites.length}
+          <div class="rows" style="margin-top:10px">
+            {#each account.invites as inv (inv.id)}
+              <div class="kv">
+                <small>{inv.state === 'used' ? t('me.invite.used', { name: inv.usedBy ?? '—' }) : inv.state === 'open' ? t('me.invite.open', { day: fmtDay(ymd(inv.expires)) }) : inv.state === 'expired' ? t('me.invite.expired') : t('me.invite.revoked')}</small>
+                {#if inv.state === 'open'}<ewo-button size="sm" variant="quiet" onclick={() => run('rev', async () => { await post('/api/me/invite/revoke', { id: inv.id }); invite = null; await loadAccount(); })}>{t('me.invite.revoke')}</ewo-button>{/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+      <h2 class="h4">{t('me.data')}</h2>
+      <div class="panel">
+        <p>{t('me.data.hint')}</p>
+        <div class="data-a">
+          <ewo-button onclick={downloadCsv}>{t('me.data.csv')}</ewo-button>
+          <ewo-button variant="quiet" onclick={downloadJson}>{t('me.data.json')}</ewo-button>
+        </div>
+      </div>
+
+      <div class="panel stack">
+        <p class="note" style="padding:0">{t('me.signout.body')}</p>
+        <ewo-button stretch onclick={() => lib.signOut()}>{t('me.signout')}</ewo-button>
+        {#if deleting}
+          <p class="note" style="padding:0">{t('me.delete.body')}</p>
+          <ewo-field label={t('me.delete.label')} value={confirm} oninput={(e) => (confirm = e.detail.value)}></ewo-field>
+          <ewo-button variant="danger" stretch disabled={confirm.trim() !== lib.me.name} onclick={() => run('del', async () => { await post('/api/me/delete', { confirm }); lib.forget(); deleting = false; })}>{t('me.delete.go')}</ewo-button>
+        {:else}
+          <ewo-button variant="quiet" stretch onclick={() => (deleting = true)}>{t('me.delete')}</ewo-button>
+        {/if}
+      </div>
+    </div>
+  </div>
+{:else}
   <div class="topbar" aria-hidden="true"><span>{t('tab.me')}</span></div>
   <header class="head">
     <div>
@@ -230,12 +371,12 @@
     <div class="head-acts">
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <ewo-settings-button label={t('me.settings')} show-label onclick={() => (settingsOpen = true)}></ewo-settings-button>
+      {#if lib.me}<a class="iconbtn me-acct" href="/me/account" onclick={nav} aria-label={t('me.account')} title={t('me.account')}>{lib.me.name.slice(0, 1).toUpperCase()}</a>{/if}
     </div>
   </header>
 
-  <!-- On a wide screen what she watched takes the main column, the account side the narrow one:
-       the guest or recovery card (me-c) heads it, then her data, the account and the credits (me-b).
-       On the phone they stack in this order. -->
+  <!-- On a wide screen her numbers take the main column and what she watched lately the narrow one,
+       under the guest or recovery card. On the phone they stack: card, numbers, diary. -->
   <div class="me2" class:one={!s?.episodes && !byDay.length}>
   {#if !lib.me || recovery}<div class="me-c">
   {#if !lib.me}
@@ -258,22 +399,9 @@
       </div>
     </div>
   {/if}
-
-  {#if recovery}
-    <div class="panel">
-      <h2>{t('rec.title')}</h2>
-      <p>{t('rec.body')}</p>
-      <div class="stack">
-        <div class="code-box">{recovery}</div>
-        <ewo-button stretch onclick={() => navigator.clipboard?.writeText(recovery!).then(() => say(t('copied')))}>{t('copy')}</ewo-button>
-        <ewo-button variant="primary" stretch onclick={() => (recovery = null)}>{t('rec.saved')}</ewo-button>
-      </div>
-    </div>
-  {/if}
-
+  {#if recovery}{@render recoveryCard()}{/if}
   </div>{/if}
   <div class="me-a">
-
   {#if s && s.episodes}
     <h2 class="h4">{t('me.stats')}</h2>
     <div class="stats">
@@ -306,7 +434,7 @@
       </div>
     {/if}
   {/if}
-
+  </div><div class="me-b">
   {#if byDay.length}
     <h2 class="h4">{t('me.diary')}</h2>
     <div class="panel diary">
@@ -330,9 +458,7 @@
       {#if lines.length > shown}<ewo-button class="dmore" size="sm" variant="quiet" onclick={() => (shown += 20)}>{t('me.diary.more')}</ewo-button>{/if}
     </div>
   {/if}
-
-  </div><div class="me-b">
-  {#if Object.keys(lib.entries).length}
+  {#if !lib.me && Object.keys(lib.entries).length}
     <h2 class="h4">{t('me.data')}</h2>
     <div class="panel">
       <p>{t('me.data.hint')}</p>
@@ -342,88 +468,10 @@
       </div>
     </div>
   {/if}
-
-  {#if lib.me}
-    <h2 class="h4">{t('me.account')}</h2>
-    <div class="panel stack">
-      <ewo-field label={t('me.name')} value={name} maxlength={40} onchange={(e) => { const v = e.detail.value.trim(); if (v && v !== lib.me?.name) post<{ me: typeof lib.me }>('/api/me/name', { name: v }).then((r) => ((lib.me = r.me), say(t('me.name.saved')))).catch(oops); }}></ewo-field>
-    </div>
-
-    <div class="panel">
-      <h2>{t('me.passkeys')}</h2>
-      <p>{t('me.passkeys.hint')} <PasskeyGuide label={t('guide.link.short')} /></p>
-      <div class="rows">
-        {#each account?.passkeys ?? [] as pk, i (pk.id)}
-          <div class="kv">
-            <span>{pk.label || t('me.passkey.name', { n: i + 1 })}<br /><small>{pk.used ? t('me.passkey.used', { day: fmtDay(ymd(pk.used)) }) : t('me.passkey.unused')}</small></span>
-            {#if (account?.passkeys.length ?? 0) > 1}<ewo-button size="sm" variant="quiet" onclick={() => run('rm', async () => { await post('/api/me/passkey/remove', { id: pk.id }); await loadAccount(); })}>{t('me.passkey.remove')}</ewo-button>{/if}
-          </div>
-        {/each}
-      </div>
-      <ewo-button style="margin-top:10px" disabled={!!busy || !supported()} onclick={() => run('add', async () => { await register({}); await loadAccount(); say(t('me.passkey.added')); })}>{@html slot(I.plus)}{t('me.passkey.add')}</ewo-button>
-    </div>
-
-    <div class="panel">
-      <h2>{t('me.device')}</h2>
-      <p>{t('me.device.hint')}</p>
-      {#if device}<div class="code-box">{device.code}</div>{:else}<ewo-button onclick={() => run('device', async () => { device = await post('/api/me/device-code'); setTimeout(() => (device = null), 10 * 60_000); })}>{t('me.device')}</ewo-button>{/if}
-    </div>
-
-    <div class="panel">
-      <h2>{t('me.recovery')}</h2>
-      <p>{t('me.recovery.hint')}</p>
-      <ewo-button onclick={() => run('rec', async () => { recovery = (await post<{ recovery: string }>('/api/me/recovery')).recovery; scrollTo({ top: 0, behavior: 'smooth' }); })}>{t('me.recovery.new')}</ewo-button>
-    </div>
-
-    <div class="panel">
-      <h2>{t('me.invite')}</h2>
-      <p>{account ? (account.invitesLeft ? t('me.invite.left', { n: account.invitesLeft }) : t('me.invite.none')) : ''} · {t('me.invite.hint')}</p>
-      {#if invite}
-        <div class="stack">
-          <div class="code-box" style="font-size:14px">{invite}</div>
-          <ewo-button variant="primary" stretch onclick={() => share(invite!)}>{@html slot(I.link)}{t('share')}</ewo-button>
-        </div>
-      {:else}
-        <ewo-button disabled={!account?.invitesLeft || !!busy} onclick={() => run('inv', async () => { invite = (await post<{ link: string }>('/api/me/invite')).link; await loadAccount(); })}>{@html slot(I.link)}{t('me.invite.new')}</ewo-button>
-      {/if}
-      {#if account?.invites.length}
-        <div class="rows" style="margin-top:10px">
-          {#each account.invites as inv (inv.id)}
-            <div class="kv">
-              <small>{inv.state === 'used' ? t('me.invite.used', { name: inv.usedBy ?? '—' }) : inv.state === 'open' ? t('me.invite.open', { day: fmtDay(ymd(inv.expires)) }) : inv.state === 'expired' ? t('me.invite.expired') : t('me.invite.revoked')}</small>
-              {#if inv.state === 'open'}<ewo-button size="sm" variant="quiet" onclick={() => run('rev', async () => { await post('/api/me/invite/revoke', { id: inv.id }); invite = null; await loadAccount(); })}>{t('me.invite.revoke')}</ewo-button>{/if}
-            </div>
-          {/each}
-        </div>
-      {/if}
-    </div>
-
-    <div class="panel">
-      <h2>{t('me.sessions')}</h2>
-      <div class="rows">
-        {#each account?.sessions ?? [] as se, i (i)}
-          <div class="kv"><span>{agentName(se.agent)}{#if se.here} · {t('me.sessions.here')}{/if}</span><small>{fmtDay(ymd(se.seen))}</small></div>
-        {/each}
-      </div>
-      {#if (account?.sessions.length ?? 0) > 1}<ewo-button style="margin-top:10px" variant="quiet" onclick={() => run('others', async () => { await post('/api/me/sign-out-others'); await loadAccount(); })}>{t('me.sessions.others')}</ewo-button>{/if}
-    </div>
-
-    <div class="panel stack">
-      <p class="note" style="padding:0">{t('me.signout.body')}</p>
-      <ewo-button stretch onclick={() => lib.signOut()}>{t('me.signout')}</ewo-button>
-      {#if deleting}
-        <p class="note" style="padding:0">{t('me.delete.body')}</p>
-        <ewo-field label={t('me.delete.label')} value={confirm} oninput={(e) => (confirm = e.detail.value)}></ewo-field>
-        <ewo-button variant="danger" stretch disabled={confirm.trim() !== lib.me.name} onclick={() => run('del', async () => { await post('/api/me/delete', { confirm }); lib.forget(); deleting = false; })}>{t('me.delete.go')}</ewo-button>
-      {:else}
-        <ewo-button variant="quiet" stretch onclick={() => (deleting = true)}>{t('me.delete')}</ewo-button>
-      {/if}
-    </div>
-  {/if}
-
+  </div></div>
   <Credits />
   <div class="links"><a href="/privacy" onclick={nav}>{t('me.privacy')}</a><span>{locale() === 'de' ? 'Sprache' : 'Language'}: {locale().toUpperCase()}</span></div>
-  </div></div>
+{/if}
 </section>
 
 <ewo-sheet open={settingsOpen} label={t('me.settings')} oncancel={() => (settingsOpen = false)} onclose={() => (settingsOpen = false)}>
