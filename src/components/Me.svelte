@@ -6,6 +6,7 @@
   import { lib, type Provider } from '../lib/library.svelte.ts';
   import { code, fmtDay, fmtMonth, fmtWhen, hm, languagePick, locale, num, setLanguage, t, type Pick } from '../lib/i18n.svelte.ts';
   import Credits from './Credits.svelte';
+  import PasskeyGuide from './PasskeyGuide.svelte';
   import { get, post, ApiError } from '../lib/api.ts';
   import { stats } from '../lib/stats.ts';
   import { downloadCsv, downloadJson } from '../lib/export.ts';
@@ -253,6 +254,7 @@
           <ewo-button variant="quiet" stretch onclick={() => ((way = 'recovery'), (wrong = ''))}>{t('me.signin.recovery')}</ewo-button>
         {/if}
         {#if wrong && !way}<p class="err">{wrong}</p>{/if}
+        <p class="pg-at"><PasskeyGuide /></p>
       </div>
     </div>
   {/if}
@@ -349,7 +351,7 @@
 
     <div class="panel">
       <h2>{t('me.passkeys')}</h2>
-      <p>{t('me.passkeys.hint')}</p>
+      <p>{t('me.passkeys.hint')} <PasskeyGuide label={t('guide.link.short')} /></p>
       <div class="rows">
         {#each account?.passkeys ?? [] as pk, i (pk.id)}
           <div class="kv">

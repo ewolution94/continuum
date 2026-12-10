@@ -9,6 +9,7 @@
   import { go } from '../lib/router.svelte.ts';
   import { say } from '../lib/toast.ts';
   import { I, slot } from '../lib/icons.ts';
+  import PasskeyGuide from './PasskeyGuide.svelte';
 
   let { code, reset }: { code?: string; reset?: string } = $props();
 
@@ -80,6 +81,7 @@
       <div class="panel" style="margin:4px 0 0">
         <h2>{t('join.passkey')}</h2>
         <p style="margin:0">{t('join.passkey.body')}</p>
+        <PasskeyGuide />
       </div>
       {#if guestShows}<p class="note" style="padding:0">{t('join.guest')}</p>{/if}
       {#if error}<p class="err">{error}</p>{/if}
