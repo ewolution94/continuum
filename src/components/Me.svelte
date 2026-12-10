@@ -232,7 +232,11 @@
     </div>
   </header>
 
-  <div class="me2" class:one={!!lib.me && !recovery && !s?.episodes}><div class="me-a">
+  <!-- On a wide screen what she watched takes the main column, the account side the narrow one:
+       the guest or recovery card (me-c) heads it, then her data, the account and the credits (me-b).
+       On the phone they stack in this order. -->
+  <div class="me2" class:one={!s?.episodes && !byDay.length}>
+  {#if !lib.me || recovery}<div class="me-c">
   {#if !lib.me}
     <div class="panel">
       <h2>{t('me.guest')}</h2>
@@ -265,8 +269,12 @@
     </div>
   {/if}
 
+  </div>{/if}
+  <div class="me-a">
+
   {#if s && s.episodes}
     <h2 class="h4">{t('me.stats')}</h2>
+    <div class="stats">
     <div class="nums">
       {#if tm}<div class="num"><b>{s.minutes < 60 ? hm(s.minutes) : `${num(Math.floor(s.minutes / 60))} h`}</b><small>{t('stats.hours')}</small></div>{/if}
       <div class="num"><b>{num(s.episodes)}</b><small>{t('stats.episodes')}</small></div>
@@ -278,6 +286,7 @@
         {#each s.bars as b (b.month)}<i style:height="{(barOf(b) / max) * 100}%" title="{fmtMonth(b.month)}: {tm ? hm(b.minutes) : t('cred.episodes', { n: b.episodes })}"></i>{/each}
       </div>
       <div class="bars-l" aria-hidden="true">{#each s.bars as b (b.month)}<span>{fmtMonth(b.month).slice(0, 1)}</span>{/each}</div>
+    </div>
     </div>
     {#if s.top.length}
       <h3 class="group">{t('stats.top')}</h3>
@@ -410,10 +419,9 @@
     </div>
   {/if}
 
-  </div></div>
-
   <Credits />
   <div class="links"><a href="/privacy" onclick={nav}>{t('me.privacy')}</a><span>{locale() === 'de' ? 'Sprache' : 'Language'}: {locale().toUpperCase()}</span></div>
+  </div></div>
 </section>
 
 <ewo-sheet open={settingsOpen} label={t('me.settings')} oncancel={() => (settingsOpen = false)} onclose={() => (settingsOpen = false)}>

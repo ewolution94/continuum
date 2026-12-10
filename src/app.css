@@ -659,11 +659,24 @@ ewo-toaster { inset: auto 0 calc(var(--tabs) + 12px) 0; }
   .q { position: static; max-width: 560px; margin: 0 0 22px; padding: 0; background: none; }
   .strip { margin: 0; padding: 0 0 6px; }
 
-  /* You: her numbers on the left, settings and the account on the right */
-  .me2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start; }
-  .me2.one { grid-template-columns: minmax(0, 640px); }
+  /* You: what she watched in the main column; the account side in a narrow one at the right, the
+     guest or recovery card at its head (the user, 2026-12-10: two equal halves left the right one all
+     but empty). The second row is flexible, so the main column's height never pushes the card and
+     the rest apart. Nothing watched yet: the account side alone, as one column. */
+  .me2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); grid-template-rows: auto 1fr; grid-template-areas: 'a c' 'a b'; column-gap: 48px; align-items: start; }
+  .me-a { grid-area: a; }
+  .me-b { grid-area: b; }
+  .me-c { grid-area: c; margin-bottom: 12px; }
+  .me2.one { grid-template-columns: minmax(0, 640px); grid-template-areas: 'c' 'b'; }
   .me2.one > .me-a { display: none; }
   .me2 > div > :first-child { margin-top: 0; }
+  /* Her numbers beside the year, the bars taller. */
+  .stats { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; margin-bottom: 14px; }
+  .stats .nums { grid-auto-flow: row; grid-auto-rows: 1fr; margin: 0; }
+  .stats .num { display: flex; flex-direction: column; justify-content: center; }
+  .stats .panel { display: flex; flex-direction: column; margin: 0; }
+  .stats .bars { flex: 1; height: auto; min-height: 140px; }
+  .me2 .me-b .credits { margin-top: 28px; }
 }
 @media (min-width: 960px) and (hover: hover) and (pointer: fine) {
   .tabs a:not([aria-current]):hover, .racc:hover, .qrow:hover { background: rgb(255 255 255 / 0.05); color: var(--ink); }
