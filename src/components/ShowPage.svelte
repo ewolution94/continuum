@@ -115,7 +115,18 @@
   let restH = $state(0);
   // The page's own height (under the top bar from 1440 px), else the window's.
   let boxH = $state(0);
-  const posterW = $derived(restH ? Math.max(150, Math.floor((((boxH || winH) - 48 - 18 - restH) * 2) / 3)) : 0);
+  // Where the column starts before she scrolls (under the back button), so it fits from the first
+  // look, not only once it sticks 24 px from the top (the user, 2026-12-10: Remove from library, now
+  // at its foot, sat below the window).
+  let grid = $state<HTMLElement>();
+  let sideTop = $state(24);
+  $effect(() => {
+    void boxH;
+    void winH;
+    if (!grid || !scroller) return;
+    sideTop = Math.max(24, grid.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop);
+  });
+  const posterW = $derived(restH ? Math.max(150, Math.floor((((boxH || winH) - sideTop - 24 - 18 - restH) * 2) / 3)) : 0);
   // That column can still grow as the whole show loads, narrowing the poster: a flight under way
   // then heads for where the poster is now.
   let retarget: (() => void) | null = null;
@@ -792,7 +803,9 @@
     </div>
   {/if}
 
-  {#if inLib}
+  <!-- On a wide screen it stands with the show's other controls in the left column instead (the user,
+       2026-12-10: at the foot of the episodes it was far from them). -->
+  {#if inLib && !ui.wide}
     <div class="foot-acts">
       <button class="linkish" onclick={() => (removing = true)}>{@html I.trash}{t('show.remove')}</button>
     </div>
@@ -847,13 +860,13 @@
       <div class="sp-bar">
         <button class="round" aria-label={t('back')} onclick={() => back('/')}>{@html I.back}</button>
       </div>
-      <div class="sp-grid">
+      <div class="sp-grid" bind:this={grid}>
         <aside class="sp-side">
           <div class="sp-poster" style:width={posterW ? `min(100%, ${posterW}px)` : null}>
             <div class="hero-in" bind:this={heroIn}>{#if show}<Poster {show} size="w780" eager {under} />{/if}</div>
             {@render creditRoll()}
           </div>
-          {#if show}<div class="sp-rest" bind:offsetHeight={restH}>{@render status()}{@render whereTo(show)}</div>{/if}
+          {#if show}<div class="sp-rest" bind:offsetHeight={restH}>{@render status()}{@render whereTo(show)}{#if inLib}<button class="linkish sp-rm" onclick={() => (removing = true)}>{@html I.trash}{t('show.remove')}</button>{/if}</div>{/if}
         </aside>
         <div class="body">
           {#if !show}
