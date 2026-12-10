@@ -15,7 +15,7 @@
   import { say, oops } from '../lib/toast.ts';
   import { I, slot } from '../lib/icons.ts';
   import { nav } from '../lib/router.svelte.ts';
-  import { openShow } from '../lib/ui.svelte.ts';
+  import { openShow, ui } from '../lib/ui.svelte.ts';
   import Logos from './Logos.svelte';
   import Poster from './Poster.svelte';
 
@@ -75,6 +75,12 @@
     filter = '';
     servicesOpen = true;
   }
+  // Asked for from the rail: the picker alone; Done leaves her on You.
+  $effect(() => {
+    if (!active || ui.pick !== 'services') return;
+    ui.pick = null;
+    openServices();
+  });
   const listed = $derived.by(() => {
     const f = filter.trim().toLowerCase();
     const all = f ? providers.filter((p) => p.name.toLowerCase().includes(f)) : providers;

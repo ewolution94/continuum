@@ -56,6 +56,28 @@
     });
   });
 
+  // A guest with a few shows gets a dot on You (they live on this device only until she has an
+  // account), until she has opened You once: then it's said, and a dot that never left only
+  // distracted (the user, 2026-12-10).
+  const SEEN_ME = 'continuum:seen-me';
+  let seenMe = $state(untrack(() => {
+    try {
+      return localStorage.getItem(SEEN_ME) === '1';
+    } catch {
+      return false;
+    }
+  }));
+  $effect(() => {
+    if (current !== 'me' || seenMe) return;
+    seenMe = true;
+    try {
+      localStorage.setItem(SEEN_ME, '1');
+    } catch {
+      /* private mode: the dot simply stays off for this visit */
+    }
+  });
+  const nudge = $derived(!seenMe && !lib.me && Object.keys(lib.entries).length > 2);
+
   // Past the big title, the small one shows in the top bar.
   let scrolled = $state(false);
   let switching = $state(false);
@@ -76,6 +98,12 @@
     get<{ providers: Provider[] }>('/api/providers').then((r) => (providers = r.providers)).catch(() => undefined);
   });
   const services = $derived(providers.filter((p) => lib.settings.services.includes(p.id)));
+  // A click on them opens their picker on You (the user, 2026-12-10). The sheet lives on You, so the
+  // page goes there first: open in a hidden tab, it would hold the page as an unseen modal.
+  function pickServices() {
+    go('/me');
+    ui.pick = 'services';
+  }
 
   // `/` jumps to Search from anywhere.
   function onKey(e: KeyboardEvent) {
@@ -116,11 +144,15 @@
       <a {href} onclick={nav} aria-current={current === id && (showId === null || ui.wide) ? 'page' : undefined}>
         {@html I[icon]}<span>{t(label as never)}</span>
         {#if counts[id]}<em>{counts[id]}</em>{/if}
-        {#if id === 'me' && !lib.me && Object.keys(lib.entries).length > 2}<i class="dot" aria-hidden="true"></i>{/if}
+        {#if id === 'me' && nudge}<i class="dot" aria-hidden="true"></i>{/if}
       </a>
     {/each}
     {#if ui.wide}
-      {#if services.length}<div class="rsvc"><small>{t('nav.services')}</small><div><Logos providers={services} max={8} /></div></div>{/if}
+      {#if services.length}
+        <button type="button" class="rsvc" title={t('nav.services.edit')} aria-label={t('nav.services.edit')} onclick={pickServices}>
+          <small>{t('nav.services')}</small><span class="tray"><Logos providers={services} max={8} /></span>
+        </button>
+      {/if}
       {#if lib.me}<a class="racc" href="/me" onclick={nav}><span class="av" aria-hidden="true">{lib.me.name.slice(0, 1).toUpperCase()}</span><span>{lib.me.name}</span></a>{/if}
     {/if}
   </nav>

@@ -8,10 +8,12 @@ import type { Glow } from './colour.ts';
 // below that, the phone's layout and tab bar. The same breakpoint as `--rail` in app.css.
 const WIDE = matchMedia('(min-width: 960px)');
 
-export const ui = $state<{ glow: Glow; from: HTMLElement | null; wide: boolean }>({
+// `pick`: a sheet on You that another screen asked for (the rail's services open their picker).
+export const ui = $state<{ glow: Glow; from: HTMLElement | null; wide: boolean; pick: 'services' | null }>({
   glow: { a1: '#333338', a2: '#111114' },
   from: null,
   wide: WIDE.matches,
+  pick: null,
 });
 WIDE.addEventListener('change', (e) => (ui.wide = e.matches));
 
