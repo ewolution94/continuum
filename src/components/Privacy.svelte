@@ -26,6 +26,8 @@
     <p>Census zählt Seitenaufrufe ohne Cookies, ohne gespeicherte Kennung und ohne IP-Adresse. Es weiß, dass jemand die Seite geöffnet hat, nicht wer.</p>
     <h2>Feedback</h2>
     <p>Wenn du unter Du Feedback schickst, gehen dein Text, ein Kontakt, falls du einen angibst, die Adresse der Seite, Bildschirmgröße, Sprache, Farbschema, Browser und die letzten Fehler auf der Seite an den Betreiber von Continuum. Bevor du auf Senden tippst, geht nichts raus.</p>
+    <h2>Fehler</h2>
+    <p>Wenn auf einer Seite etwas schiefgeht, gehen die Fehlermeldung, die Adresse der Seite, dein Browser und die Bildschirmgröße von sich aus an den Betreiber, damit es behoben werden kann. Deine IP-Adresse wird nicht gespeichert.</p>
     <h2>Löschen</h2>
     <p>Unter Du › Konto löschst du dein Konto mit allem darin, sofort. Abgemeldete Geräte werden nach einem Jahr ohne Besuch vergessen. Sicherungen des Servers werden nach einer Woche überschrieben.</p>
   {:else}
@@ -43,6 +45,8 @@
     <p>Census counts page views without cookies, stored identifiers or IP addresses. It knows someone opened the page, not who.</p>
     <h2>Feedback</h2>
     <p>If you send feedback from You, your text, a contact if you add one, the page's address, the screen size, language, theme, browser and recent errors on the page go to the person who runs Continuum. Nothing is sent until you press Send.</p>
+    <h2>Errors</h2>
+    <p>If something breaks on a page, the error, the page's address, your browser and screen size go to the owner on their own, so it can be fixed. Your IP address isn't stored.</p>
     <h2>Deleting</h2>
     <p>Under You › Account you delete your account and everything in it, at once. Devices that don't come back for a year are forgotten. The server's backups are overwritten after a week.</p>
   {/if}
