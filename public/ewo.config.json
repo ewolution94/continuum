@@ -3,5 +3,6 @@
   "version": 1,
   "settings": {
     "lang": { "family": true }
-  }
+  },
+  "notices": []
 }
