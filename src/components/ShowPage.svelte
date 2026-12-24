@@ -356,6 +356,8 @@
       lib.apply({ t: 'add', show: id, at: Date.now() });
     }
     const before = new Set(seen);
+    // Already watched, now on another day: Undo gives each one its own day back.
+    const days = new Map(list.map(([s, e]) => [key(s, e), lib.dayOf(id, s, e, run)]));
     if (!lib.settings.stills) {
       const next = new Map(developing);
       list.forEach(([s, e], i) => next.set(key(s, e), Math.min(i, 12)));
@@ -391,7 +393,9 @@
             : t('toast.ep.day', { code: code(list[0][0], list[0][1]), day: fmtDay(day) })
           : t('toast.marked', { n: list.length })));
     say(msg, () => {
-      lib.apply({ t: 'untick', show: id, run, eps: list });
+      const fresh = list.filter(([s, e]) => !days.get(key(s, e)));
+      if (fresh.length) lib.apply({ t: 'untick', show: id, run, eps: fresh });
+      backOn(list.filter(([s, e]) => days.get(key(s, e))), (s, e) => days.get(key(s, e))!);
       if (added) lib.apply({ t: 'remove', show: id });
     });
   }
@@ -402,11 +406,21 @@
     const days = list.map(([s, e]) => lib.dayOf(id, s, e, run) ?? lib.day);
     lib.apply({ t: 'untick', show: id, run, eps: list });
     say(list.length === 1 ? t('toast.ep.off', { code: code(list[0][0], list[0][1]) }) : t('toast.unmarked', { n: list.length }), () => {
-      // Each one back on its own day.
-      const byDay = new Map<string, [number, number][]>();
-      list.forEach((ep, i) => byDay.set(days[i], [...(byDay.get(days[i]) ?? []), ep]));
-      for (const [day, eps] of byDay) lib.apply({ t: 'tick', show: id, run, eps, day, at: Date.now() });
+      const day = new Map(list.map(([s, e], i) => [key(s, e), days[i]]));
+      backOn(list, (s, e) => day.get(key(s, e))!);
     });
+  }
+
+  /** Ticks each episode on a day of its own. */
+  function backOn(list: [number, number][], dayOf: (s: number, e: number) => string) {
+    const byDay = new Map<string, [number, number][]>();
+    for (const [s, e] of list) {
+      const day = dayOf(s, e);
+      const eps = byDay.get(day);
+      if (eps) eps.push([s, e]);
+      else byDay.set(day, [[s, e]]);
+    }
+    for (const [day, eps] of byDay) lib.apply({ t: 'tick', show: id, run, eps, day, at: Date.now() });
   }
 
   const isAired = (air: string | null | undefined) => !!air && air <= lib.day;

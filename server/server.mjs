@@ -9,7 +9,8 @@
 // The environment variables are in the README.
 
 import http from 'node:http';
-import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -50,6 +51,11 @@ const MIME = {
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest', '.svg', '.txt']);
 
+// The build writes the pre-paint script (public/boot.js) into the page; the policy names it by its hash.
+const inline = [...readFileSync(path.join(DIST, 'index.html'), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+  ([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`,
+);
+
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   // https only from the first secure visit on (browsers ignore it over plain http).
@@ -59,7 +65,7 @@ const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
   'content-security-policy': [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self' ${inline.join(' ')}`,
     // Svelte writes style="" attributes (each poster's colours); the shared elements use
     // constructable stylesheets.
     "style-src 'self' 'unsafe-inline'",

@@ -351,7 +351,7 @@
 
       <div class="panel stack">
         <p class="note" style="padding:0">{t('me.signout.body')}</p>
-        <ewo-button stretch onclick={() => lib.signOut()}>{t('me.signout')}</ewo-button>
+        <ewo-button stretch disabled={!!busy} onclick={() => run('signout', async () => { await lib.signOut(); push = await unsubscribe().catch(() => push); })}>{t('me.signout')}</ewo-button>
         {#if deleting}
           <p class="note" style="padding:0">{t('me.delete.body')}</p>
           <ewo-field label={t('me.delete.label')} value={confirm} oninput={(e) => (confirm = e.detail.value)}></ewo-field>

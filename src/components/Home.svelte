@@ -5,7 +5,7 @@
   // show. Until she has used it a few times, a line under the deck says how, and the first time the
   // top card shows the two ways once. Under it, what's coming up. Nothing turns in 3D: WebKit drew
   // the turned card's front through its back, mirrored (the user, 2026-11-30).
-  import { tick as settle } from 'svelte';
+  import { tick as settle, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { lib } from '../lib/library.svelte.ts';
   import { code, fmtAgenda, fmtWhen, hm, t } from '../lib/i18n.svelte.ts';
@@ -34,7 +34,13 @@
 
   // How often she has swiped or pressed Watched/Later: the hint goes after three.
   const USES = 'continuum:deck-uses';
-  let uses = $state(Number(localStorage.getItem(USES)) || 0);
+  let uses = $state(untrack(() => {
+    try {
+      return Number(localStorage.getItem(USES)) || 0;
+    } catch {
+      return 0;
+    }
+  }));
   function used() {
     uses += 1;
     try {

@@ -211,7 +211,8 @@ export function createApi({ store, catalog, origin, vapid = null, now = Date.now
     // Every show added must be in the catalogue first (fetched from TMDB the first time).
     for (const op of clean) {
       if (op.t !== 'add' || op.show < 0) continue;
-      const have = await catalog.ensure(op.show).catch(() => undefined);
+      // TMDB being away (a 502) is tried again; a show it doesn't know (422) is dropped by the page.
+      const have = await catalog.ensure(op.show);
       if (!have) throw new HttpError(422, 'show');
     }
     const id = user.id;

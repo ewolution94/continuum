@@ -200,3 +200,18 @@ test('typed codes are limited per address', async () => {
     many.close();
   }
 });
+
+test("TMDB being away is no reason to refuse a show for good, and one it doesn't know is", async () => {
+  const una = await env.person('Nele');
+  const ensure = env.catalog.ensure;
+  try {
+    env.catalog.ensure = async () => {
+      throw new Error('TMDB 503');
+    };
+    assert.equal((await env.post('/api/ops', { ops: [{ t: 'add', show: 1234, at: 1 }] }, { cookie: una.cookie })).status, 502);
+    env.catalog.ensure = async () => undefined;
+    assert.equal((await env.post('/api/ops', { ops: [{ t: 'add', show: 1234, at: 1 }] }, { cookie: una.cookie })).status, 422);
+  } finally {
+    env.catalog.ensure = ensure;
+  }
+});

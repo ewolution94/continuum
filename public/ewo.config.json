@@ -4,5 +4,12 @@
   "settings": {
     "lang": { "family": true }
   },
-  "notices": []
+  "notices": [
+    {
+      "note": "Every tick is kept, also with two tabs open, when you close the app at once, or on a show with thousands of episodes.",
+      "title": { "en": "Your ticks are safer", "de": "Deine Häkchen sind sicherer" },
+      "body": { "de": "Jedes Häkchen bleibt, auch mit zwei offenen Tabs, wenn du die App sofort schließt oder bei Serien mit Tausenden Folgen." },
+      "href": "/"
+    }
+  ]
 }

@@ -41,6 +41,9 @@
     q = value;
     clearTimeout(timer);
     const query = value.trim();
+    // Whatever is still on its way was asked for something else.
+    const mine = ++seq;
+    failed = false;
     if (!query) {
       results = null;
       loading = false;
@@ -48,7 +51,6 @@
     }
     loading = true;
     timer = window.setTimeout(async () => {
-      const mine = ++seq;
       try {
         const r = await get<{ results: Card[] }>(inLang(`/api/search?q=${encodeURIComponent(query)}`));
         if (mine !== seq) return;

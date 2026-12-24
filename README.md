@@ -48,7 +48,10 @@ The page keeps the library in `localStorage` (`src/lib/library.svelte.ts`): ever
 (`add`, `remove`, `state`, `tick`, `untick`, `run`, `rate`, `quiet`, `settings`) applied at once,
 queued, and posted in batches to `POST /api/ops`. `GET /api/library` reads the server's copy back
 with an ETag; ops still queued are applied on top. A guest's queue is the library itself, sent as
-ops when they sign up or in.
+ops when they sign up or in. Two tabs share the copy: before a tab writes, it takes over what the
+other one wrote and puts its own unsaved changes back on top. Only the ops the server refuses are
+dropped (found by halving the batch), signing out sends the queue first, and what a session that ran
+out hadn't sent waits on the device (`continuum:unsent`) for the same person to sign in again.
 
 The server (`server/server.mjs`, Node 24, `node:sqlite`) keeps accounts, passkeys, sessions,
 invites, ticks and a catalogue of the shows anyone follows (`server/store.mjs`). `server/catalog.mjs`
@@ -118,4 +121,5 @@ src/components/      Home (the deck), ShowPage, Library, Search, IndexList, Me, 
                      resets), Owner, Privacy, Poster, Logos
 vendor/ewo/          Folio's tokens and elements (npm run vendor -- continuum, in Folio)
 tests/               node --test, over an in-memory store (tests/env.mjs)
+tests/e2e/app.mjs    browser tests for Folio's shared runner: node folio/e2e/run.mjs continuum (local only)
 ```

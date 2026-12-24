@@ -39,7 +39,6 @@
     busy = true;
     try {
       const out = await register(code ? { invite: code, name: name.trim() } : { reset });
-      if (reset) lib.forget();
       await lib.signedIn(out.me);
       recovery = out.recovery ?? '';
       stage = recovery ? 'recovery' : stage;

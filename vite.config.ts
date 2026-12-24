@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 // @ts-expect-error: plain .mjs modules shared with the production server
@@ -60,8 +61,28 @@ function server(origin: string): Plugin {
   };
 }
 
+// public/boot.js runs before the first paint (the theme, the splash). As a file it would put a network round trip in
+// front of the first pixel, which an installed app shows as a white screen, so the build writes it into the page
+// (Fundus's pattern). The server allows it by its hash (server/server.mjs).
+function inlineBoot(): Plugin {
+  return {
+    name: 'continuum-inline-boot',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      async handler(html) {
+        const tag = '<script src="/boot.js"></script>';
+        if (!html.includes(tag)) throw new Error('index.html no longer loads /boot.js the same way');
+        const code = await readFile('public/boot.js', 'utf8');
+        if (/<\/script/i.test(code)) throw new Error('boot.js holds a </script and cannot be inlined');
+        return html.replace(tag, () => `<script>\n${code.trimEnd()}\n    </script>`);
+      },
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
-  plugins: [svelte(), server(`http://localhost:${command === 'serve' ? PORT : PORT + 1}`)],
+  plugins: [svelte(), inlineBoot(), server(`http://localhost:${command === 'serve' ? PORT : PORT + 1}`)],
   // 7900 is the NAS port; locally the app runs beside it.
   server: { port: PORT, strictPort: true },
   preview: { port: PORT + 1, strictPort: true },

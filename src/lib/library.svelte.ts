@@ -69,13 +69,50 @@ type Saved = {
   front?: number | null;
 };
 
-function read<T>(key: string): T | null {
+/** Changes of an account whose session ran out before they went up; they go up when she signs in again. */
+const UNSENT = 'continuum:unsent';
+
+const raw = (key: string): string | null => {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null');
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+function parse<T>(text: string | null): T | null {
+  try {
+    return JSON.parse(text ?? 'null');
   } catch {
     return null;
   }
 }
+
+// What a device kept may be damaged, or an older version's: only what the pages can draw is taken.
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+const pick = <T>(v: unknown, ok: (value: any, key: string) => boolean): Record<string, T> => (isObj(v) ? (Object.fromEntries(Object.entries(v).filter(([k, x]) => ok(x, k))) as Record<string, T>) : {});
+const ids = (v: unknown): number[] => (Array.isArray(v) ? v.filter((n) => Number.isInteger(n)) : []);
+const okEp = (e: unknown) => Array.isArray(e) && Number.isInteger(e[0]) && typeof (e[1] ?? '') === 'string' && typeof (e[2] ?? '') === 'string' && typeof (e[3] ?? 0) === 'number';
+const okProviders = (p: any) => p == null || (isObj(p) && ['flat', 'free', 'ads', 'rent', 'buy'].every((k) => (p[k] === undefined && (k === 'rent' || k === 'buy')) || (Array.isArray(p[k]) && p[k].every((x: unknown) => isObj(x) && typeof x.name === 'string'))));
+const okArt = (a: any) => a == null || (isObj(a) && Array.isArray(a.pal) && a.pal.length === 3 && ['motif', 'ui', 'font'].every((k) => typeof a[k] === 'string'));
+const okShow = (s: any, id: string) =>
+  isObj(s) && s.id === Number(id) && typeof s.title === 'string' && Array.isArray(s.genres) && /^(\/|$)/.test(s.poster ?? '') && okArt(s.art) && okProviders(s.providers) &&
+  Array.isArray(s.seasons) && s.seasons.every((x: any) => isObj(x) && Number.isInteger(x.n) && Array.isArray(x.eps) && x.eps.every(okEp));
+const okEntry = (e: any, id: string) => isObj(e) && e.show === Number(id) && [e.added, e.touched, e.run].every(Number.isFinite) && [null, 'paused', 'dropped'].includes(e.state ?? null);
+const okMe = (m: any) => isObj(m) && Number.isInteger(m.id) && typeof m.name === 'string';
+
+/** An operation in the queue, with a name of its own: another tab may be sending the same queue. */
+type Queued = Op & { id: string };
+const named = (op: Op): Queued => ({ ...op, id: Math.random().toString(36).slice(2, 12) });
+const queued = (v: unknown): Queued[] => (Array.isArray(v) ? v.filter((op) => isObj(op) && typeof op.t === 'string').map((op) => (typeof op.id === 'string' ? op : named(op as Op)) as Queued) : []);
+
+/** The server takes 2,000 episodes in one operation; a daily soap has more. */
+const MOST = 1000;
+function parts(op: Op): Op[] {
+  if ((op.t !== 'tick' && op.t !== 'untick') || op.eps.length <= MOST) return [op];
+  return Array.from({ length: Math.ceil(op.eps.length / MOST) }, (_, i) => ({ ...op, eps: op.eps.slice(i * MOST, (i + 1) * MOST) }));
+}
+/** On our own clock: a request that never answers must not hold every later change back. */
+const soon = () => ({ signal: AbortSignal.timeout(30_000) });
 
 /** The library's copy of a show: no summaries or stills (the show page fetches those). */
 export function slim(show: Show): Show {
@@ -99,7 +136,7 @@ class Library {
   later = $state.raw<number[]>([]);
   /** A show she brought to the front of the deck on a wide screen (until she ticks something). */
   front = $state.raw<number | null>(null);
-  queue = $state.raw<Op[]>([]);
+  queue = $state.raw<Queued[]>([]);
   /** Today on this device, YYYY-MM-DD; moves on at midnight. */
   day = $state(today());
   online = $state(navigator.onLine);
@@ -114,34 +151,81 @@ class Library {
   #saveTimer = 0;
   #syncTimer = 0;
   #retry = 0;
+  #again = false;
+  /** The storage as this tab last read or wrote it, and what it has changed since (see #adopt). */
+  #raws: [string | null, string | null] = [null, null];
+  #fresh: Queued[] = [];
+  #kept = new Map<number, Show>();
+  #deck = false;
   #seen = new WeakMap<object, Map<number, Set<string>>>();
 
   constructor() {
-    const saved = read<Saved>(KEY);
-    if (saved?.v === 1) {
-      this.me = saved.me;
-      this.#etag = saved.etag;
-      this.shows = saved.shows ?? {};
-      this.entries = saved.entries ?? {};
-      this.ticks = saved.ticks ?? {};
-      this.settings = cleanSettings(saved.settings);
-      this.later = saved.later ?? [];
-      this.front = saved.front ?? null;
-    }
-    this.queue = read<Op[]>(QUEUE) ?? [];
+    this.#load();
+    // Another tab of hers changed something, or signed in or out.
+    addEventListener('storage', (e) => {
+      if (e.key === KEY || e.key === QUEUE) this.#adopt();
+    });
+    // Closing or leaving the page doesn't wait for the save's timer.
+    addEventListener('pagehide', () => this.save());
     addEventListener('online', () => {
       this.online = true;
       this.sync();
     });
     addEventListener('offline', () => (this.online = false));
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return;
+      if (document.hidden) return this.save();
       this.day = today();
       this.sync();
     });
     setInterval(() => {
       if (this.day !== today()) this.day = today();
     }, 60_000);
+  }
+
+  // ----- the copy on this device -----
+
+  /** Takes the library as the storage has it. */
+  #load() {
+    this.#raws = [raw(KEY), raw(QUEUE)];
+    const saved = parse<Saved>(this.#raws[0]);
+    if (isObj(saved) && saved.v === 1) {
+      this.me = okMe(saved.me) ? { ...saved.me!, settings: cleanSettings(saved.me!.settings) } : null;
+      this.shows = pick<Show>(saved.shows, okShow);
+      this.entries = pick<Entry>(saved.entries, okEntry);
+      this.ticks = pick<Ticks[number]>(saved.ticks, isObj);
+      for (const [id, runs] of Object.entries(this.ticks)) this.ticks[Number(id)] = Object.fromEntries(Object.entries(runs).map(([run, days]) => [run, pick<string>(days, (day, k) => /^\d+:\d+$/.test(k) && /^\d{4}-\d\d-\d\d$/.test(day))]));
+      this.settings = cleanSettings(saved.settings);
+      this.later = ids(saved.later);
+      this.front = Number.isInteger(saved.front) ? saved.front! : null;
+      // An account's copy that lost something is read again from the server.
+      const whole = Object.keys(this.shows).length === Object.keys(saved.shows ?? {}).length && Object.keys(this.entries).length === Object.keys(saved.entries ?? {}).length;
+      this.#etag = whole && typeof saved.etag === 'string' ? saved.etag : null;
+    }
+    // A guest has nothing to send: the library itself goes up when she signs in.
+    this.queue = this.me ? queued(parse(this.#raws[1])) : [];
+  }
+
+  /**
+   * Two tabs share one storage. What another tab wrote since this one last looked is taken over, and
+   * this tab's own unsaved changes go back on top, so neither writes over the other's.
+   */
+  #adopt() {
+    const [lib, queue] = [raw(KEY), raw(QUEUE)];
+    if (lib === null || (lib === this.#raws[0] && queue === this.#raws[1])) return;
+    const who = this.me?.id;
+    const { later, front } = this;
+    this.#load();
+    if (this.me?.id !== who) {
+      // Signed in or out over there: what was changed here belonged to the one before.
+      this.#fresh = [];
+      this.#kept.clear();
+      this.#deck = false;
+      return;
+    }
+    if (this.#kept.size) this.shows = { ...this.shows, ...Object.fromEntries(this.#kept) };
+    for (const op of this.#fresh) this.#local(op);
+    if (this.me) this.queue = [...this.queue, ...this.#fresh];
+    if (this.#deck) [this.later, this.front] = [later, front];
   }
 
   // ----- reading -----
@@ -194,8 +278,10 @@ class Library {
 
   /** Applies an operation here and queues it for the server. */
   apply(op: Op) {
-    this.#local(op);
-    this.queue = [...this.queue, op];
+    const ops = parts(op).map(named);
+    for (const one of ops) this.#local(one);
+    this.#fresh.push(...ops);
+    if (this.me) this.queue = [...this.queue, ...ops];
     this.#persist();
     this.#scheduleSync(400);
   }
@@ -206,6 +292,7 @@ class Library {
     const have = this.shows[show.id];
     if (have && JSON.stringify(have) === JSON.stringify(next)) return;
     this.shows = { ...this.shows, [show.id]: next };
+    this.#kept.set(show.id, next);
     this.#persist();
   }
 
@@ -271,6 +358,7 @@ class Library {
   sendBack(id: number) {
     this.later = [...this.later.filter((x) => x !== id), id];
     if (this.front === id) this.front = null;
+    this.#deck = true;
     this.#persist();
   }
 
@@ -278,6 +366,7 @@ class Library {
   toFront(id: number) {
     this.later = this.later.filter((x) => x !== id);
     this.front = id;
+    this.#deck = true;
     this.#persist();
   }
 
@@ -287,11 +376,23 @@ class Library {
   }
 
   save() {
+    this.#adopt();
+    this.#write();
+  }
+
+  #write() {
     clearTimeout(this.#saveTimer);
     const saved: Saved = { v: 1, me: this.me, etag: this.#etag, shows: this.shows, entries: this.entries, ticks: this.ticks, settings: this.settings, later: this.later, front: this.front };
+    const texts: [string, string] = [JSON.stringify(saved), JSON.stringify(this.queue)];
     try {
-      localStorage.setItem(KEY, JSON.stringify(saved));
-      localStorage.setItem(QUEUE, JSON.stringify(this.queue));
+      // What the server hasn't got yet first: it's the part nobody else has.
+      if (texts[1] !== this.#raws[1]) localStorage.setItem(QUEUE, texts[1]);
+      this.#raws[1] = texts[1];
+      if (texts[0] !== this.#raws[0]) localStorage.setItem(KEY, texts[0]);
+      this.#raws[0] = texts[0];
+      this.#fresh = [];
+      this.#kept.clear();
+      this.#deck = false;
     } catch {
       // Full: an account's library is on the server anyway; a guest's stays in memory until it fits.
     }
@@ -302,10 +403,12 @@ class Library {
   /** Hello: who's signed in, whether the catalogue is TMDB's, the push key. Then the library. */
   async start() {
     try {
-      const hello = await get<{ me: Me | null; live: boolean; vapid: string | null }>('/api/hello');
+      const hello = await get<{ me: Me | null; live: boolean; vapid: string | null }>('/api/hello', soon());
       this.live = hello.live;
       this.vapid = hello.vapid;
-      if (!hello.me && this.me) this.#signedOut();
+      if (!hello.me && this.me) this.#expired();
+      // Signed in without this page hearing of it (the answer got lost): its library goes along.
+      else if (hello.me && hello.me.id !== this.me?.id) await this.signedIn(hello.me);
       else if (hello.me) this.me = hello.me;
     } catch {
       // Offline: the copy here is all there is.
@@ -321,36 +424,47 @@ class Library {
 
   /** Sends what's queued, then reads the server's copy if it changed. One at a time. */
   async sync() {
-    if (!this.me || this.syncing || !navigator.onLine) return;
+    if (!this.me || !navigator.onLine) return;
+    if (this.syncing) return void (this.#again = true);
     this.syncing = true;
     try {
-      while (this.queue.length) {
-        const batch = this.queue.slice(0, 400);
+      this.save();
+      let most = 400;
+      while (this.me && this.queue.length) {
+        const batch = this.queue.slice(0, most);
         try {
-          await post('/api/ops', { ops: batch });
+          await post('/api/ops', { ops: batch }, soon());
+          most = Math.min(400, most * 2);
         } catch (error) {
-          if (error instanceof ApiError && error.status === 400) {
-            // One the server can't take (a show it doesn't know): dropped, not retried forever.
-            this.queue = this.queue.slice(batch.length);
+          if (!(error instanceof ApiError && [400, 413, 422].includes(error.status))) throw error;
+          // One the server can't take (a show it doesn't know) is dropped, not retried forever: that
+          // one alone, found by sending ever fewer.
+          if (batch.length > 1) {
+            most = Math.ceil(batch.length / 2);
             continue;
           }
-          throw error;
         }
-        this.queue = this.queue.slice(batch.length);
-        this.save();
+        this.#adopt();
+        const sent = new Set(batch.map((op) => op.id));
+        this.queue = this.queue.filter((op) => !sent.has(op.id));
+        this.#fresh = this.#fresh.filter((op) => !sent.has(op.id));
+        this.#write();
       }
       await this.#pull();
       this.#retry = 0;
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) this.#signedOut();
+      if (error instanceof ApiError && error.status === 401) this.#expired();
       else this.#scheduleSync(Math.min(60_000, 2000 * 2 ** this.#retry++));
     } finally {
       this.syncing = false;
     }
+    // Changed while the library came down, or asked for meanwhile (another language).
+    if ((this.#again || this.queue.length) && !this.#retry) this.#scheduleSync(400);
+    this.#again = false;
   }
 
   async #pull() {
-    const res = await fetch(inLang('/api/library'), { credentials: 'same-origin', headers: this.#etag ? { 'if-none-match': this.#etag } : {} });
+    const res = await fetch(inLang('/api/library'), { credentials: 'same-origin', ...soon(), headers: this.#etag ? { 'if-none-match': this.#etag } : {} });
     if (res.status === 304) return;
     if (res.status === 401) throw new ApiError(401, 'sign in');
     if (!res.ok) throw new ApiError(res.status, res.statusText);
@@ -360,6 +474,9 @@ class Library {
       entries: Entry[];
       ticks: [number, number, number, number, string][];
     };
+    if (!this.me || data.me.id !== this.me.id) return; // signed out meanwhile
+    this.#adopt();
+    const mine = this.shows;
     this.#etag = res.headers.get('etag');
     this.me = data.me;
     this.settings = cleanSettings(data.me.settings);
@@ -367,14 +484,20 @@ class Library {
     this.entries = Object.fromEntries(data.entries.map((e) => [e.show, e]));
     this.ticks = ticksFromRows(data.ticks);
     // Whatever was changed here since (and isn't on the server yet) goes back on top.
-    for (const op of this.queue) this.#local(op);
+    for (const op of this.queue) {
+      this.#local(op);
+      if (op.t === 'add' && !this.shows[op.show] && mine[op.show]) this.shows = { ...this.shows, [op.show]: mine[op.show] };
+    }
     this.later = this.later.filter((id) => id in this.entries);
     if (this.front !== null && !(this.front in this.entries)) this.front = null;
-    this.save();
+    this.#write();
   }
 
   /** After signing in or creating an account: this device's guest library joins hers. */
   async signedIn(me: Me) {
+    this.#adopt();
+    // Somebody else's copy on this device stays out of hers.
+    if (this.me && this.me.id !== me.id) this.#signedOut();
     const guest = !this.me;
     this.me = me;
     if (guest) {
@@ -395,12 +518,30 @@ class Library {
           for (const [day, eps] of byDay) ops.push({ t: 'tick', show: e.show, run: Number(run), eps, day, at: e.touched });
         }
       }
-      if (ops.length || JSON.stringify(this.settings) !== JSON.stringify(DEFAULTS)) ops.push({ t: 'settings', settings: this.settings });
-      this.queue = [...ops, ...this.queue];
+      // Only what she set on this device: the account's own services and switches stay.
+      const set = Object.entries(this.settings).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(DEFAULTS[k as keyof Settings]));
+      if (set.length) ops.push({ t: 'settings', settings: Object.fromEntries(set) });
+      const kept = parse<{ user: number; ops: unknown }>(raw(UNSENT));
+      this.queue = [...(kept?.user === me.id ? queued(kept.ops) : []), ...ops.flatMap(parts).map(named)];
+      this.#fresh = [];
+      try {
+        localStorage.removeItem(UNSENT);
+      } catch {}
     }
     this.#etag = null;
-    this.save();
+    this.#write();
     await this.sync();
+  }
+
+  /** The session ran out (or was ended from another device): what never went up waits for her. */
+  #expired() {
+    this.#adopt();
+    if (this.me && this.queue.length) {
+      try {
+        localStorage.setItem(UNSENT, JSON.stringify({ user: this.me.id, ops: this.queue }));
+      } catch {}
+    }
+    this.#signedOut();
   }
 
   /** Signed out here (or the account is gone): nothing of hers stays on this device. */
@@ -414,11 +555,22 @@ class Library {
     this.later = [];
     this.front = null;
     this.settings = { ...DEFAULTS };
-    this.save();
+    this.#fresh = [];
+    this.#kept.clear();
+    this.#deck = false;
+    this.#write();
   }
 
+  /**
+   * Sends what's still waiting, then ends the session. It throws without a connection: gone from the
+   * page alone, the ticks would be lost and the next visit would be signed in again.
+   */
   async signOut() {
-    await post('/api/auth/logout').catch(() => undefined);
+    clearTimeout(this.#syncTimer);
+    for (let i = 0; this.syncing && i < 50; i++) await new Promise((r) => setTimeout(r, 100));
+    await this.sync();
+    if (this.me && this.queue.length) throw new Error('unsent');
+    await post('/api/auth/logout', {}, soon());
     this.#signedOut();
   }
 
@@ -427,7 +579,7 @@ class Library {
   }
 
   setSettings(patch: Partial<Settings>) {
-    this.apply({ t: 'settings', settings: { ...this.settings, ...patch } });
+    this.apply({ t: 'settings', settings: patch });
   }
 }
 
