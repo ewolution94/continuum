@@ -71,6 +71,18 @@ type Saved = {
 
 /** Changes of an account whose session ran out before they went up; they go up when she signs in again. */
 const UNSENT = 'continuum:unsent';
+/** Somebody who hasn't signed in here for this long won't miss them. */
+const UNSENT_MS = 30 * 86_400_000;
+
+/** Changes nobody came back for go after a month; ones from before they carried a date start counting now. */
+function tidyUnsent() {
+  const kept = parse<{ at?: number }>(raw(UNSENT));
+  if (!kept || typeof kept !== 'object') return;
+  try {
+    if (!Number.isFinite(kept.at)) localStorage.setItem(UNSENT, JSON.stringify({ ...kept, at: Date.now() }));
+    else if (Date.now() - kept.at! > UNSENT_MS) localStorage.removeItem(UNSENT);
+  } catch {}
+}
 
 const raw = (key: string): string | null => {
   try {
@@ -161,6 +173,7 @@ class Library {
 
   constructor() {
     this.#load();
+    tidyUnsent();
     // Another tab of hers changed something, or signed in or out.
     addEventListener('storage', (e) => {
       if (e.key === KEY || e.key === QUEUE) this.#adopt();
@@ -521,6 +534,7 @@ class Library {
       // Only what she set on this device: the account's own services and switches stay.
       const set = Object.entries(this.settings).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(DEFAULTS[k as keyof Settings]));
       if (set.length) ops.push({ t: 'settings', settings: Object.fromEntries(set) });
+      tidyUnsent();
       const kept = parse<{ user: number; ops: unknown }>(raw(UNSENT));
       this.queue = [...(kept?.user === me.id ? queued(kept.ops) : []), ...ops.flatMap(parts).map(named)];
       this.#fresh = [];
@@ -538,7 +552,7 @@ class Library {
     this.#adopt();
     if (this.me && this.queue.length) {
       try {
-        localStorage.setItem(UNSENT, JSON.stringify({ user: this.me.id, ops: this.queue }));
+        localStorage.setItem(UNSENT, JSON.stringify({ user: this.me.id, ops: this.queue, at: Date.now() }));
       } catch {}
     }
     this.#signedOut();

@@ -1,6 +1,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from './env.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openStore } from '../server/store.mjs';
 import { DEMO_IDS } from '../server/demo.mjs';
 
 let env;
@@ -83,14 +88,45 @@ test('a ticked date from the future of the device clock never lands after now', 
   assert.ok(lib.entries[0].added <= env.clock.now);
 });
 
-test('the recovery code is spent when used, and a new one comes back', async () => {
+test('the recovery code holds until the new one is confirmed', async () => {
+  const recover = async (code) => {
+    const res = await env.post('/api/auth/recover', { code }, { headers: { 'cf-connecting-ip': '10.9.9.9' } });
+    return { status: res.status, cookie: res.headers.get('set-cookie')?.split(';')[0], ...(await res.json()) };
+  };
   const lea = await env.person('Lea');
   assert.match(lea.recovery, /^[A-Z2-9]{5}(-[A-Z2-9]{5}){3}$/);
-  const res = await env.post('/api/auth/recover', { code: lea.recovery.toLowerCase().replaceAll('-', ' ') });
-  assert.equal(res.status, 200, 'any case and spacing');
-  const fresh = (await res.json()).recovery;
-  assert.notEqual(fresh, lea.recovery);
-  assert.equal((await env.post('/api/auth/recover', { code: lea.recovery })).status, 404);
+  // Typing the new one in is as good as confirming it. Any case and spacing.
+  const used = await recover(lea.recovery.toLowerCase().replaceAll('-', ' '));
+  assert.equal(used.status, 200);
+  assert.notEqual(used.recovery, lea.recovery);
+  // The answer never arrived: she only has the old one, and it still works.
+  const again = await recover(lea.recovery);
+  assert.equal(again.status, 200);
+  assert.equal((await recover(used.recovery)).status, 404, 'the one nobody saw is replaced');
+  // Somebody else can't confirm hers, nor a wrong code.
+  const jo = await env.person('Jo');
+  await env.post('/api/me/recovery/saved', { code: again.recovery }, { cookie: jo.cookie });
+  await env.post('/api/me/recovery/saved', { code: 'nonsense' }, { cookie: again.cookie });
+  assert.equal(env.store.user(lea.id).recovery_next !== null, true);
+  assert.equal((await env.post('/api/me/recovery/saved', { code: again.recovery }, { cookie: again.cookie })).status, 200);
+  assert.equal((await recover(lea.recovery)).status, 404);
+  assert.equal((await recover(again.recovery)).status, 200);
+  assert.equal((await env.post('/api/me/recovery/saved', { code: again.recovery })).status, 401);
+});
+
+test('a database from before the waiting code gets the column, a damaged cookie is no error', async () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'continuum-old-')), 'c.sqlite');
+  const old = openStore(file);
+  old.addUser({ handle: 'h', name: 'Mara', recovery: 'hash' });
+  old.close();
+  const db = new DatabaseSync(file);
+  db.exec('ALTER TABLE users DROP COLUMN recovery_next');
+  db.close();
+  const store = openStore(file);
+  assert.equal(store.userByRecovery('hash').name, 'Mara');
+  store.close();
+  rmSync(path.dirname(file), { recursive: true });
+  assert.equal((await env.get('/api/hello', { cookie: 'continuum=%E0%A4%A' })).status, 200);
 });
 
 test('a device code signs in another device once, within ten minutes', async () => {

@@ -5,7 +5,7 @@
 //  - Joining: an invite link (/i/<code>, a week, once) → a name → the device makes a passkey.
 //  - Signing in: the device's passkey (fingerprint, face or screen lock), or a phone's QR code,
 //    which the browser offers by itself; or a code typed in from a signed-in device (ten minutes).
-//  - Lost: the recovery code from sign-up (it changes once used), or a reset link the owner makes
+//  - Lost: the recovery code from sign-up (a new one comes back, and the old one works until she says she has saved it), or a reset link the owner makes
 //    (/reset/<token>, a day): either one makes a new passkey, and a reset drops the old ones.
 //
 // The challenge of a ceremony waits here in memory for two minutes, under a random flow id the page
@@ -58,7 +58,13 @@ export function limiter(limit, windowMs, now = Date.now) {
 export function readCookie(req, name = COOKIE) {
   for (const part of String(req.headers.cookie ?? '').split(/;\s*/)) {
     const at = part.indexOf('=');
-    if (at > 0 && part.slice(0, at) === name) return decodeURIComponent(part.slice(at + 1));
+    if (at > 0 && part.slice(0, at) === name) {
+      try {
+        return decodeURIComponent(part.slice(at + 1));
+      } catch {
+        return undefined; // damaged on the device: signed out, not an error on every request
+      }
+    }
   }
   return undefined;
 }
@@ -270,22 +276,28 @@ export function createAuth({ store, origin, now = Date.now, invitesPerPerson = (
       return { user, cookie: openSession(user.id, agent) };
     },
 
-    /** Signs in with the recovery code, which is spent: a new one comes back to show. */
+    /**
+     * Signs in with the recovery code; a new one comes back to show. The one she typed works until she
+     * confirms the new one: an answer that never arrives, or a page closed too soon, locks nobody out.
+     */
     recover({ code, agent }) {
       // The code has 100 bits of chance in it, so looking its hash up directly gives nothing away.
       const user = squash(code).length === 20 ? store.userByRecovery(sha(squash(code))) : undefined;
       if (!user) return { error: 'code' };
-      const recovery = recoveryCode();
-      store.setRecovery(user.id, sha(squash(recovery)));
-      return { user: store.user(user.id), cookie: openSession(user.id, agent), recovery };
+      // Typed in, so she has it: a code still waiting to be confirmed counts now.
+      store.confirmRecovery(user.id, sha(squash(code)));
+      return { recovery: this.newRecovery(user.id), user: store.user(user.id), cookie: openSession(user.id, agent) };
     },
 
-    /** A new recovery code for a signed-in person (the old one stops working). */
+    /** A new recovery code for a signed-in person; the old one works until `keepRecovery`. */
     newRecovery(userId) {
       const recovery = recoveryCode();
-      store.setRecovery(userId, sha(squash(recovery)));
+      store.nextRecovery(userId, sha(squash(recovery)));
       return recovery;
     },
+
+    /** She has saved the new code: from now on it's the only one. */
+    keepRecovery: (userId, code) => store.confirmRecovery(userId, sha(squash(code))),
 
     /** A code to type into another device, for ten minutes, once. */
     deviceCode(userId) {

@@ -29,7 +29,8 @@ Live at [continuum.ewolution.cloud](https://continuum.ewolution.cloud).
   longest streak.
 - **Accounts by invite, with passkeys.** No passwords and no email: an invite link, a first name and
   a passkey (the WebAuthn standard, so Google Password Manager, iCloud Keychain, 1Password and
-  security keys all work). A recovery code is shown once, a code typed on another device signs that
+  security keys all work). A recovery code is shown once; a new one replaces it only after she says
+  she has saved it (`recovery_next` in the store). A code typed on another device signs that
   one in, and each person hands out a few invites. Until then the library lives on the device and
   moves into the account on sign-up.
 - **The morning notification.** Web Push with our own VAPID keys (no Firebase): one message in the

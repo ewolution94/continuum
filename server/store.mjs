@@ -32,6 +32,7 @@ const SCHEMA = `
     invited_by INTEGER,
     invites INTEGER NOT NULL DEFAULT 0,
     recovery TEXT,
+    recovery_next TEXT,
     settings TEXT NOT NULL DEFAULT '{}',
     version INTEGER NOT NULL DEFAULT 1
   );
@@ -122,6 +123,8 @@ export function openStore(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = OFF;');
   db.exec(SCHEMA);
+  // Databases from before 2026-12-26 have no room for a recovery code that waits to be confirmed.
+  if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'recovery_next')) db.exec('ALTER TABLE users ADD COLUMN recovery_next TEXT');
 
   const q = Object.fromEntries(
     Object.entries({
@@ -138,12 +141,14 @@ export function openStore(file) {
 
       user: 'SELECT * FROM users WHERE id = ?',
       userByHandle: 'SELECT * FROM users WHERE handle = ?',
-      userByRecovery: 'SELECT * FROM users WHERE recovery = ?',
+      userByRecovery: 'SELECT * FROM users WHERE recovery = ?1 OR recovery_next = ?1',
       users: 'SELECT * FROM users ORDER BY created',
       addUser: 'INSERT INTO users (handle, name, created, seen, invited_by, invites, recovery) VALUES (?, ?, ?, ?, ?, ?, ?)',
       rename: 'UPDATE users SET name = ? WHERE id = ?',
       seen: 'UPDATE users SET seen = ? WHERE id = ?',
-      setRecovery: 'UPDATE users SET recovery = ? WHERE id = ?',
+      setRecovery: 'UPDATE users SET recovery = ?, recovery_next = NULL WHERE id = ?',
+      nextRecovery: 'UPDATE users SET recovery_next = ? WHERE id = ?',
+      confirmRecovery: 'UPDATE users SET recovery = recovery_next, recovery_next = NULL WHERE id = ? AND recovery_next = ?',
       setInvites: 'UPDATE users SET invites = ? WHERE id = ?',
       settings: 'UPDATE users SET settings = ?, version = version + 1 WHERE id = ?',
       bump: 'UPDATE users SET version = version + 1 WHERE id = ?',
@@ -260,6 +265,9 @@ export function openStore(file) {
     rename: (id, name) => q.rename.run(name, id),
     seen: (id, now = Date.now()) => q.seen.run(now, id),
     setRecovery: (id, hash) => q.setRecovery.run(hash, id),
+    /** A new recovery code beside the one she has: that one works until she says she keeps the new one. */
+    nextRecovery: (id, hash) => q.nextRecovery.run(hash, id),
+    confirmRecovery: (id, hash) => q.confirmRecovery.run(id, hash).changes > 0,
     setInvites: (id, n) => q.setInvites.run(n, id),
     setSettings: (id, settings) => q.settings.run(JSON.stringify(settings), id),
     bump: (id) => q.bump.run(id),

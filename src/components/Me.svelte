@@ -253,11 +253,11 @@
   {#if recovery}
     <div class="panel">
       <h2>{t('rec.title')}</h2>
-      <p>{t('rec.body')}</p>
+      <p>{t('rec.body')} {t('rec.old')}</p>
       <div class="stack">
         <div class="code-box">{recovery}</div>
         <ewo-button stretch onclick={() => navigator.clipboard?.writeText(recovery!).then(() => say(t('copied')))}>{t('copy')}</ewo-button>
-        <ewo-button variant="primary" stretch onclick={() => (recovery = null)}>{t('rec.saved')}</ewo-button>
+        <ewo-button variant="primary" stretch disabled={busy === 'saved'} onclick={() => run('saved', async () => { await post('/api/me/recovery/saved', { code: recovery }); recovery = null; })}>{t('rec.saved')}</ewo-button>
       </div>
     </div>
   {/if}

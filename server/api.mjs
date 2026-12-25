@@ -21,7 +21,7 @@
 //   GET  /api/library                  → { me, version, shows, entries, ticks }   (ETag)
 //   POST /api/ops { ops: [op] }        → { version }
 //   GET  /api/me                       → { me, passkeys, invites, invitesLeft, sessions }
-//   POST /api/me/name, /api/me/device-code, /api/me/recovery, /api/me/passkey/remove,
+//   POST /api/me/name, /api/me/device-code, /api/me/recovery (+ /saved { code }), /api/me/passkey/remove,
 //        /api/me/invite, /api/me/invite/revoke, /api/me/delete
 //   POST /api/push { subscription }    POST /api/push/remove { endpoint }
 //
@@ -362,6 +362,11 @@ export function createApi({ store, catalog, origin, vapid = null, now = Date.now
     'POST /api/me/recovery': (req, res) => {
       const { user } = signedIn(req);
       json(res, 200, { recovery: auth.newRecovery(user.id) });
+    },
+    'POST /api/me/recovery/saved': async (req, res) => {
+      const { user } = signedIn(req);
+      auth.keepRecovery(user.id, (await readJson(req, 4096)).code);
+      json(res, 200, { ok: true });
     },
     'POST /api/me/passkey/remove': async (req, res) => {
       const { user } = signedIn(req);

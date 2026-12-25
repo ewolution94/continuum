@@ -203,6 +203,33 @@ export default {
       assert.equal(again.ticks((await again.users()).find((u) => u.name === who.name).id).length >= 1, true);
       again.close();
     },
+    'the old recovery code works until the new one is confirmed': async (t) => {
+      const { who, page } = await as(t, 'Lea');
+      await page.goto(`${t.base}/me/account`);
+      await page.getByText('Make a new one', { exact: true }).click();
+      const code = (await page.locator('.code-box').innerText()).trim();
+      const works = async (c) => (await fetch(`${t.base}/api/auth/recover`, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': `10.3.0.${++t.data.n.at & 255}` }, body: JSON.stringify({ code: c }) })).status;
+      await page.route('**/recovery/saved', (r) => r.abort(), { times: 1 });
+      t.quiet(/ERR_|Load failed|saved/);
+      await page.getByText('I’ve saved it', { exact: true }).click();
+      await page.waitForTimeout(400);
+      assert.equal(await page.locator('.code-box').count(), 1, 'the code went away though nobody heard that it was saved');
+      await page.getByText('I’ve saved it', { exact: true }).click();
+      await page.locator('.code-box').waitFor({ state: 'detached' });
+      assert.equal(await works(who.code), 404);
+      assert.equal(await works(code), 200);
+    },
+    'changes nobody signed in for go after a month': async (t) => {
+      const old = { user: 1, ops: [], at: Date.now() - 31 * 864e5 };
+      const page = await t.page({ storage: { 'continuum:unsent': JSON.stringify(old) } });
+      await page.goto(t.base);
+      await page.waitForTimeout(500);
+      assert.equal(await read(page, 'continuum:unsent'), null);
+      const recent = await t.page({ storage: { 'continuum:unsent': JSON.stringify({ user: 1, ops: [] }) } });
+      await recent.goto(t.base);
+      await recent.waitForTimeout(500);
+      assert.ok((await read(recent, 'continuum:unsent')).at > 0);
+    },
     'a session that ran out keeps what was not sent yet': async (t) => {
       t.quiet(/401|ERR_|Load failed|api\//);
       const { who, page } = await as(t, 'Ida');

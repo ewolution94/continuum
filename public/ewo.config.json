@@ -6,6 +6,12 @@
   },
   "notices": [
     {
+      "note": "Your old recovery code keeps working until you've saved the new one.",
+      "title": { "en": "A safer recovery code", "de": "Sicherer Wiederherstellungscode" },
+      "body": { "de": "Bekommst du einen neuen Wiederherstellungscode, gilt der alte weiter, bis du bestätigst, dass du den neuen gespeichert hast." },
+      "href": "/me/account"
+    },
+    {
       "note": "Every tick is kept, also with two tabs open, when you close the app at once, or on a show with thousands of episodes.",
       "title": { "en": "Your ticks are safer", "de": "Deine Häkchen sind sicherer" },
       "body": { "de": "Jedes Häkchen bleibt, auch mit zwei offenen Tabs, wenn du die App sofort schließt oder bei Serien mit Tausenden Folgen." },
