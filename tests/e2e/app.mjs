@@ -79,14 +79,15 @@ export default {
     }, t.data.guest);
   },
 
+  align: ['.tabs', 'section.view'],
   pages: [
     { name: 'up next', path: '/', ready: '.card, ewo-empty:visible' },
     { name: 'library', path: '/library', ready: '.gi:visible, ewo-empty:visible' },
     { name: 'search', path: '/search', ready: '.gi:visible', offline: false },
     { name: 'you', path: '/me', ready: 'main h1:visible' },
     { name: 'show', path: '/show/-1', ready: '.ck' },
-    { name: 'invite gone', path: '/i/AAAAAAAAAAAAAAAAAAAAAA', ready: 'main h1:visible', offline: false },
-    { name: 'privacy', path: '/privacy', ready: 'h1' },
+    { name: 'invite gone', align: 'this page has no header', path: '/i/AAAAAAAAAAAAAAAAAAAAAA', ready: 'main h1:visible', offline: false },
+    { name: 'privacy', align: 'this page has no header', path: '/privacy', ready: 'h1' },
   ],
   // The page of an invite that doesn't exist; the browser logs the server's 404.
   quiet: [/api\/auth\/invite/],
