@@ -15,7 +15,7 @@
   import { diary, ranges } from '../../shared/diary.mjs';
   import { register, signIn, supported, Cancelled } from '../lib/passkeys.ts';
   import { pushState, subscribe, unsubscribe, type PushState } from '../lib/push.ts';
-  import { say, oops } from '../lib/toast.ts';
+  import { say, oops, bad } from '../lib/toast.ts';
   import { I, slot } from '../lib/icons.ts';
   import { back, nav, route } from '../lib/router.svelte.ts';
   import { openShow, ui } from '../lib/ui.svelte.ts';
@@ -130,6 +130,17 @@
     } finally {
       busy = '';
     }
+  }
+
+  /** The code on the page is the one from now on, unless another device has made a newer one since. */
+  async function saved() {
+    try {
+      await post('/api/me/recovery/saved', { code: recovery });
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 409)) throw error;
+      bad(t('rec.replaced'));
+    }
+    recovery = null;
   }
 
   const passkeyIn = () =>
@@ -257,7 +268,7 @@
       <div class="stack">
         <div class="code-box">{recovery}</div>
         <ewo-button stretch onclick={() => navigator.clipboard?.writeText(recovery!).then(() => say(t('copied')))}>{t('copy')}</ewo-button>
-        <ewo-button variant="primary" stretch disabled={busy === 'saved'} onclick={() => run('saved', async () => { await post('/api/me/recovery/saved', { code: recovery }); recovery = null; })}>{t('rec.saved')}</ewo-button>
+        <ewo-button variant="primary" stretch disabled={busy === 'saved'} onclick={() => run('saved', saved)}>{t('rec.saved')}</ewo-button>
       </div>
     </div>
   {/if}

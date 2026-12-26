@@ -365,7 +365,7 @@ export function createApi({ store, catalog, origin, vapid = null, now = Date.now
     },
     'POST /api/me/recovery/saved': async (req, res) => {
       const { user } = signedIn(req);
-      auth.keepRecovery(user.id, (await readJson(req, 4096)).code);
+      if (!auth.keepRecovery(user.id, (await readJson(req, 4096)).code)) throw new HttpError(409, 'replaced');
       json(res, 200, { ok: true });
     },
     'POST /api/me/passkey/remove': async (req, res) => {

@@ -21,3 +21,8 @@ export function say(message: string, undo?: () => void) {
 export function oops() {
   return keep(toast(t('toast.error'), { tone: 'bad', duration: 3600 }));
 }
+
+/** Something to read and act on: it stays longer. */
+export function bad(message: string) {
+  return keep(toast(message, { tone: 'bad', duration: 9000 }));
+}

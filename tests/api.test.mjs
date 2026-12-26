@@ -105,10 +105,18 @@ test('the recovery code holds until the new one is confirmed', async () => {
   assert.equal((await recover(used.recovery)).status, 404, 'the one nobody saw is replaced');
   // Somebody else can't confirm hers, nor a wrong code.
   const jo = await env.person('Jo');
-  await env.post('/api/me/recovery/saved', { code: again.recovery }, { cookie: jo.cookie });
-  await env.post('/api/me/recovery/saved', { code: 'nonsense' }, { cookie: again.cookie });
+  const saved = async (code, cookie) => (await env.post('/api/me/recovery/saved', { code }, { cookie })).status;
+  assert.equal(await saved(again.recovery, jo.cookie), 409);
+  assert.equal(await saved('nonsense', again.cookie), 409);
   assert.equal(env.store.user(lea.id).recovery_next !== null, true);
-  assert.equal((await env.post('/api/me/recovery/saved', { code: again.recovery }, { cookie: again.cookie })).status, 200);
+  // Two devices: the first one's code is replaced by the second's before she confirms it.
+  const newer = await (await env.post('/api/me/recovery', {}, { cookie: again.cookie })).json();
+  assert.equal(await saved(again.recovery, again.cookie), 409, 'a replaced code was called saved');
+  assert.equal((await recover(lea.recovery)).status, 200, 'the old one still works');
+  again.recovery = (await (await env.post('/api/me/recovery', {}, { cookie: again.cookie })).json()).recovery;
+  assert.notEqual(newer.recovery, again.recovery);
+  assert.equal(await saved(again.recovery, again.cookie), 200);
+  assert.equal(await saved(again.recovery, again.cookie), 200, 'the same tap again after a lost answer');
   assert.equal((await recover(lea.recovery)).status, 404);
   assert.equal((await recover(again.recovery)).status, 200);
   assert.equal((await env.post('/api/me/recovery/saved', { code: again.recovery })).status, 401);

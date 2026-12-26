@@ -219,6 +219,18 @@ export default {
       assert.equal(await works(who.code), 404);
       assert.equal(await works(code), 200);
     },
+    'a recovery code another device has replaced is not called saved': async (t) => {
+      const { who, page } = await as(t, 'Mara');
+      await page.goto(`${t.base}/me/account`);
+      await page.getByText('Make a new one', { exact: true }).click();
+      await page.locator('.code-box').waitFor();
+      assert.equal(await page.evaluate(() => fetch('/api/me/recovery', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.status)), 200);
+      t.quiet(/409|Conflict/);
+      await page.getByText('I’ve saved it', { exact: true }).click();
+      await page.getByText('This code no longer works').waitFor();
+      await page.locator('.code-box').waitFor({ state: 'detached' });
+      assert.ok(who.code);
+    },
     'changes nobody signed in for go after a month': async (t) => {
       const old = { user: 1, ops: [], at: Date.now() - 31 * 864e5 };
       const page = await t.page({ storage: { 'continuum:unsent': JSON.stringify(old) } });

@@ -296,8 +296,14 @@ export function createAuth({ store, origin, now = Date.now, invitesPerPerson = (
       return recovery;
     },
 
-    /** She has saved the new code: from now on it's the only one. */
-    keepRecovery: (userId, code) => store.confirmRecovery(userId, sha(squash(code))),
+    /**
+     * She has saved the new code: from now on it's the only one. True as well when it already is (her answer
+     * got lost); false when another device has made a newer one since, so the code she saved is worth nothing.
+     */
+    keepRecovery(userId, code) {
+      const hash = sha(squash(code));
+      return store.confirmRecovery(userId, hash) || store.user(userId)?.recovery === hash;
+    },
 
     /** A code to type into another device, for ten minutes, once. */
     deviceCode(userId) {
